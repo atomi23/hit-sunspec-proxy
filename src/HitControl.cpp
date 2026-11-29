@@ -7,6 +7,7 @@ namespace {
 AppConfig local;
 String err;
 bool started = false;
+bool apcActive = false;
 
 bool wr(uint16_t addr, uint16_t val) {
   bool ok = HitBus::writeSingle(addr, val);
@@ -27,6 +28,7 @@ namespace HitControl {
 void begin(const AppConfig &cfg) {
   local = cfg;
   started = true;
+  apcActive = cfg.apcEnabled || cfg.apcPwrLmtPct10 < 1000;
   err = "";
 }
 
@@ -69,8 +71,10 @@ bool applyBatteryLimits() {
 bool applyApcLimit() {
   if (local.demoMode) {
     err = ConfigStore::uiText("DEMO: APC nur simuliert", "DEMO: simulated APC only");
+    const uint16_t lim = clampU(local.apcPwrLmtPct10, 0, 1000);
     gLive.ctrlApcEna = local.apcEnabled;
-    gLive.ctrlApcPct10 = local.apcPwrLmtPct10;
+    gLive.ctrlApcPct10 = lim;
+    apcActive = local.apcEnabled || lim < 1000;
     return true;
   }
   if (!local.hitWriteEnabled) {
@@ -87,13 +91,15 @@ bool applyApcLimit() {
   if (ok) {
     gLive.ctrlApcEna = local.apcEnabled;
     gLive.ctrlApcPct10 = lim;
+    apcActive = local.apcEnabled || lim < 1000;
   }
   return ok;
 }
 
 bool applyAll() {
   bool ok = applyBatteryLimits();
-  if (local.apcEnabled || local.apcPwrLmtPct10 < 1000) {
+  if (local.apcEnabled || local.apcPwrLmtPct10 < 1000 ||
+      apcActive || gLive.ctrlApcEna || gLive.ctrlApcPct10 < 1000) {
     ok &= applyApcLimit();
   }
   return ok;

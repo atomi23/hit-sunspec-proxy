@@ -26,6 +26,8 @@ inline size_t strlcpy(char *dst, const char *src, size_t n) {
 struct String : std::string {
   using std::string::string;
   using std::string::operator=;
+  String(const std::string &s) : std::string(s) {}
+  String(std::string &&s) : std::string(std::move(s)) {}
   String(double value, unsigned char decimals) {
     const int len = snprintf(nullptr, 0, "%.*f", decimals, value);
     if (len < 0) return;
@@ -34,6 +36,9 @@ struct String : std::string {
     resize(size_t(len));
   }
 };
+inline String operator+(const String &s, uint16_t v) {
+  return String(static_cast<const std::string &>(s) + std::to_string(v));
+}
 
 inline void configTzTime(const char *, const char *, const char *) {}
 
@@ -58,6 +63,7 @@ inline uint32_t micros() {
   static uint32_t t = 0;
   return t += 100;
 }
+inline void delay(uint32_t) {}
 inline void delayMicroseconds(uint32_t) {}
 
 constexpr uint32_t SERIAL_8N1 = 0;
