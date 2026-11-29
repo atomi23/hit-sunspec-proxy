@@ -1,6 +1,22 @@
 
+let LANG='de';
+
+// Menüpunkte nicht gewählter Funktionen ausblenden (Einstellungen > Funktionen schaltet sie wieder ein)
+function navFeat(F,disp){
+  F=F||{};const off={sunspec:F.sunspec===false,mqtt:F.mqtt===false,gateway:F.gateway===false,knx:F.knx===false,
+    tasmota:F.tasmota===false,cloud:F.cloud===false,akku:F.akku===false,display:disp===false};
+  document.querySelectorAll('.side nav a').forEach(a=>{const m=/#(\w+)$/.exec(a.getAttribute('href')||'');
+    if(m&&m[1] in off)a.classList.toggle('hide',off[m[1]]);});
+}
+
+async function saveUiPrefs(){
+  const body={uiLang:document.getElementById('uiLang').value,uiTheme:document.getElementById('uiTheme').value};
+  await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  location.reload();
+}
+
 (()=>{
-const base=window.applyThemeLang;let built=false;
+let built=false;
 const en=()=>document.documentElement.lang==='en';
 window.uiText=(de,english)=>en()?english:de;
 window.num=(n,d=0,max=d)=>(Number(n)||0).toLocaleString(en()?'en-US':'de-DE',{minimumFractionDigits:d,maximumFractionDigits:max});
@@ -106,7 +122,16 @@ function menu(){
   const b=document.querySelector('.bp-btn span');if(b)b.textContent=en()?'Settings':'Einstellungen';
   return true;
 }
-window.applyThemeLang=s=>{base(s);bleNav(s);translate();if(menu())live(s);};
+window.applyThemeLang=function applyThemeLang(s){
+  LANG=(s.uiLang==='en')?'en':'de';
+  document.documentElement.lang=LANG;
+  document.documentElement.dataset.theme=s.uiTheme||'mint';
+  const sl=document.getElementById('uiLang'); if(sl)sl.value=LANG;
+  const st=document.getElementById('uiTheme'); if(st)st.value=s.uiTheme||'mint';
+  const sv=document.getElementById('sideVer'); if(sv)sv.textContent='v'+(s.version||'')+'\n'+(s.ipShown||'');
+  if(!window.NAV_FROM_FORM)navFeat(s.features,s.hasDisplay);
+  bleNav(s);translate();if(menu())live(s);
+};
 addLogout();
 menu();
 })();

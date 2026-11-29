@@ -83,10 +83,17 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", tmp,
                     str(src), "-o", str(binary)], check=True)
     responses = io.BytesIO(subprocess.check_output([str(binary)]))
+    nav_links = {}
     for filename, mime, data in cases:
         assert responses.readline().decode("ascii").strip() == mime, filename
         size = int(responses.readline())
         payload = responses.read(size)
         assert len(payload) == size and gzip.decompress(payload) == data, filename
+        if filename in ("ota.html", "system.html"):
+            sidebar = data.split(b"<nav>", 1)[1].split(b"</nav>", 1)[0]
+            nav_links[filename] = re.findall(rb'<a [^>]*href="([^"]+)"', sidebar)
     assert not responses.read()
+    assert b"/config#features" in nav_links["ota.html"], "OTA sidebar is missing the Features link"
+    assert nav_links["ota.html"] == nav_links["system.html"], "OTA and System sidebar links differ"
 print("PASS: all eight pages include inline CSS; HTML, CSS and JS gzip responses round-trip byte for byte.")
+print("PASS: OTA and System have the same sidebar links, including Features.")
