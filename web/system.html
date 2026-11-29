@@ -114,7 +114,7 @@ async function saveUiPrefs(){
 <script src="/b.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const mb=b=>b>=1048576?(b/1048576).toFixed(b>=10485760?0:1)+' MB':Math.round(b/1024)+' KB';
+const mb=b=>b>=1048576?num(b/1048576,b>=10485760?0:1)+' MB':Math.round(b/1024)+' KB';
 const row=(k,v)=>`<dt>${esc(k)}</dt><dd>${v}</dd>`;
 const bar=p=>`<div class="bar"><i class="${p>=85?'hi':''}" style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`;
 const used=(free,total)=>total?esc(mb(total-free)+uiText(' von ',' of ')+mb(total)+uiText(' belegt',' used'))+bar((total-free)*100/total):'—';
