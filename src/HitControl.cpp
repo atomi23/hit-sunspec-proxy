@@ -21,6 +21,14 @@ uint16_t clampU(uint16_t v, uint16_t lo, uint16_t hi) {
   if (v > hi) return hi;
   return v;
 }
+
+bool sameHitTarget(const AppConfig &a, const AppConfig &b) {
+  if (a.inverterType != b.inverterType || a.hitMode != b.hitMode || a.hitUnitId != b.hitUnitId)
+    return false;
+  if (a.hitMode == HitLinkMode::Tcp)
+    return a.hitPort == b.hitPort && strcmp(a.hitHost, b.hitHost) == 0;
+  return true;
+}
 } // namespace
 
 namespace HitControl {
@@ -28,11 +36,16 @@ namespace HitControl {
 void begin(const AppConfig &cfg) {
   local = cfg;
   started = true;
-  apcActive = cfg.apcEnabled || cfg.apcPwrLmtPct10 < 1000;
+  apcActive = !cfg.demoMode && (cfg.apcEnabled || cfg.apcPwrLmtPct10 < 1000);
   err = "";
 }
 
 void applyConfig(const AppConfig &cfg) {
+  if (!sameHitTarget(local, cfg)) {
+    apcActive = false;
+    gLive.ctrlApcEna = false;
+    gLive.ctrlApcPct10 = 1000;
+  }
   local = cfg;
 }
 
@@ -74,7 +87,6 @@ bool applyApcLimit() {
     const uint16_t lim = clampU(local.apcPwrLmtPct10, 0, 1000);
     gLive.ctrlApcEna = local.apcEnabled;
     gLive.ctrlApcPct10 = lim;
-    apcActive = local.apcEnabled || lim < 1000;
     return true;
   }
   if (!local.hitWriteEnabled) {
@@ -98,8 +110,8 @@ bool applyApcLimit() {
 
 bool applyAll() {
   bool ok = applyBatteryLimits();
-  if (local.apcEnabled || local.apcPwrLmtPct10 < 1000 ||
-      apcActive || gLive.ctrlApcEna || gLive.ctrlApcPct10 < 1000) {
+  const bool hadApc = local.demoMode ? (gLive.ctrlApcEna || gLive.ctrlApcPct10 < 1000) : apcActive;
+  if (local.apcEnabled || local.apcPwrLmtPct10 < 1000 || hadApc) {
     ok &= applyApcLimit();
   }
   return ok;

@@ -124,6 +124,43 @@ int main() {
   expect("Nach SunSpec-Limit deaktiviert applyAll() mit {0, 1000}",
          ok && wroteApc(0, 1000) && !gLive.ctrlApcEna && gLive.ctrlApcPct10 == 1000);
 
+  // 8. Demo-Modus setzt kein echtes APC-Limit am HIT zurück
+  gLive = LiveData{};
+  cfg.demoMode = true;
+  cfg.apcEnabled = true;
+  cfg.apcPwrLmtPct10 = 500;
+  HitControl::begin(cfg);
+  resetWrites();
+  ok = HitControl::applyAll();
+  expect("Demo-Modus simuliert APC ohne Bus-Schreibvorgang",
+         ok && multiWrites.empty() && gLive.ctrlApcEna && gLive.ctrlApcPct10 == 500);
+
+  cfg.demoMode = false;
+  cfg.apcEnabled = false;
+  cfg.apcPwrLmtPct10 = 1000;
+  HitControl::applyConfig(cfg);
+  resetWrites();
+  ok = HitControl::applyAll();
+  expect("Verlassen des Demo-Modus schreibt kein APC-Reset an echten HIT",
+         ok && singleAddrs.size() == 4 && multiWrites.empty());
+
+  // 9. Zielwechsel des Wechselrichters setzt altes APC-Limit nicht am neuen Gerät zurück
+  cfg.apcEnabled = true;
+  cfg.apcPwrLmtPct10 = 500;
+  HitControl::applyConfig(cfg);
+  resetWrites();
+  ok = HitControl::applyAll();
+  expect("APC am ersten Ziel aktiviert", ok && wroteApc(1, 500));
+
+  strlcpy(cfg.hitHost, "192.0.2.51", sizeof(cfg.hitHost));
+  cfg.apcEnabled = false;
+  cfg.apcPwrLmtPct10 = 1000;
+  HitControl::applyConfig(cfg);
+  resetWrites();
+  ok = HitControl::applyAll();
+  expect("Nach Zielwechsel kein APC-Reset am neuen Gerät",
+         ok && singleAddrs.size() == 4 && multiWrites.empty());
+
   puts(failures ? "HitControl APC: FAIL" : "HitControl APC: OK");
   return failures ? 1 : 0;
 }
