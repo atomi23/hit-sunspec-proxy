@@ -2,15 +2,22 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.1
+## New in v0.7.2
+- **Active power limit (APC):** When an active limit is switched off again, the gateway now also writes that to the inverter (registers 279/280). Until now the inverter stayed limited. This also holds after a restart and for a limit set through SunSpec.
+- **SunSpec:** Names of Tasmota sensors with umlauts (e.g. "Zähler") are correct in the name registers of model 203. Until now the affected registers were corrupted.
+- **History:** Right after an interval change, the 24 h curve no longer shows the previous interval's average in the new one. Curve and bars are no longer read while the gateway is changing the history data.
+- **"Overview" page:** Sizes in MB follow the selected language (German "4,0 MB" instead of "4.0 MB").
+- **"Firmware and reset" page:** The sidebar shows the same menu items as the other pages: switched-off features and "Display" (on boards without a display) are hidden, and the "Features" item is there.
+
+<details>
+<summary><b>Older versions</b> (v0.7.1 to v0.5.6)</summary>
+
+### v0.7.1
 - **Bluetooth LED strip via KNX (T-Connect-Pro only):** The smallest brightness value (DPT 5.001, raw value 1) dims the strip to 1 % instead of switching it off. Only 0 switches off.
 - **"Bluetooth" page:** "Last sent" shows every command the strip accepted, even if a later command of the same sequence fails. Rapid use no longer starts parallel requests (3 clicks: 10 instead of 51 requests to the device).
 - **SunSpec and Modbus gateway:** When all connection slots are taken, the longest-idle connection is dropped instead of always the first one. Until now that could hit the active HEMS.
 - **Tasmota meter:** A slow or silent meter no longer stalls SunSpec and the Modbus gateway (previously up to 3 s per poll).
 - **Web UI:** Is gzip-compressed at build time; the firmware is about 105 KiB smaller per board (WT32-ETH01: 88.8 % used instead of 94.3 %).
-
-<details>
-<summary><b>Older versions</b> (v0.7.0 to v0.5.6)</summary>
 
 ### v0.7.0
 - **Bluetooth settings on the "Bluetooth" page (T-Connect-Pro only):** Strip search, name, address and power-on command now sit where the strip is controlled, instead of under *Settings → KNX*. Only the group addresses stay there.
