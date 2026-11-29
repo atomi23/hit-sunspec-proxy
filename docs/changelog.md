@@ -2,15 +2,21 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.1
+## Neu in v0.7.2
+- **Wirkleistungsbegrenzung (APC):** Wird eine aktive Begrenzung wieder ausgeschaltet, schreibt das Gateway das jetzt auch an den Wechselrichter (Register 279/280). Bisher blieb der Wechselrichter begrenzt. Das gilt auch nach einem Neustart und für eine über SunSpec gesetzte Begrenzung.
+- **SunSpec:** Namen von Tasmota-Sensoren mit Umlauten (z. B. „Zähler“) stehen korrekt in den Namensregistern von Model 203. Bisher waren die betroffenen Register verfälscht.
+- **Verlauf:** Die 24-h-Kurve zeigt direkt nach einem Intervallwechsel nicht mehr den Mittelwert des vorigen Intervalls im neuen. Kurve und Balken werden nicht mehr gelesen, während das Gateway die Verlaufsdaten gerade ändert.
+- **Seite „Übersicht“:** Größen in MB folgen der gewählten Sprache (deutsch „4,0 MB“ statt „4.0 MB“).
+
+<details>
+<summary><b>Ältere Versionen</b> (v0.7.1 bis v0.5.6)</summary>
+
+### v0.7.1
 - **Bluetooth-LED-Strip per KNX (nur T-Connect-Pro):** Der kleinste Helligkeitswert (DPT 5.001, Rohwert 1) dimmt den Strip auf 1 %, statt ihn auszuschalten. Nur 0 schaltet aus.
 - **Seite „Bluetooth“:** „Zuletzt gesendet“ zeigt jeden Befehl, den der Strip angenommen hat, auch wenn ein späterer Befehl derselben Folge scheitert. Schnelles Bedienen startet keine parallelen Abfragen mehr (3 Klicks: 10 statt 51 Anfragen an das Gerät).
 - **SunSpec und Modbus-Gateway:** Sind alle Verbindungsplätze belegt, wird die am längsten inaktive Verbindung getrennt, nicht mehr immer die erste. Das konnte bisher das aktive HEMS treffen.
 - **Tasmota-Zähler:** Ein langsamer oder stummer Zähler hält SunSpec und das Modbus-Gateway nicht mehr auf (bisher bis zu 3 s je Abfrage).
 - **Weboberfläche:** Wird beim Build gzip-komprimiert, die Firmware ist je Board rund 105 KiB kleiner (WT32-ETH01: 88,8 % statt 94,3 % belegt).
-
-<details>
-<summary><b>Ältere Versionen</b> (v0.7.0 bis v0.5.6)</summary>
 
 ### v0.7.0
 - **Bluetooth-Einstellungen auf der Seite „Bluetooth“ (nur T-Connect-Pro):** Strip-Suche, Name, Adresse und Einschaltbefehl stehen jetzt dort, wo der Strip auch bedient wird, statt unter *Einstellungen → KNX*. Dort bleiben nur die Gruppenadressen.
