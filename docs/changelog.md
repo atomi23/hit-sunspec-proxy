@@ -7,6 +7,7 @@
 - **SunSpec:** Namen von Tasmota-Sensoren mit Umlauten (z. B. „Zähler“) stehen korrekt in den Namensregistern von Model 203. Bisher waren die betroffenen Register verfälscht.
 - **Verlauf:** Die 24-h-Kurve zeigt direkt nach einem Intervallwechsel nicht mehr den Mittelwert des vorigen Intervalls im neuen. Kurve und Balken werden nicht mehr gelesen, während das Gateway die Verlaufsdaten gerade ändert.
 - **Seite „Übersicht“:** Größen in MB folgen der gewählten Sprache (deutsch „4,0 MB“ statt „4.0 MB“).
+- **Seite „Firmware und Reset“:** Die Seitenleiste zeigt dieselben Menüpunkte wie die übrigen Seiten: abgeschaltete Funktionen und „Display“ (auf Boards ohne Display) sind ausgeblendet, der Punkt „Funktionen“ ist da.
 
 <details>
 <summary><b>Ältere Versionen</b> (v0.7.1 bis v0.5.6)</summary>

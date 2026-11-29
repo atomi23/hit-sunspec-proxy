@@ -7,6 +7,7 @@
 - **SunSpec:** Names of Tasmota sensors with umlauts (e.g. "Zähler") are correct in the name registers of model 203. Until now the affected registers were corrupted.
 - **History:** Right after an interval change, the 24 h curve no longer shows the previous interval's average in the new one. Curve and bars are no longer read while the gateway is changing the history data.
 - **"Overview" page:** Sizes in MB follow the selected language (German "4,0 MB" instead of "4.0 MB").
+- **"Firmware and reset" page:** The sidebar shows the same menu items as the other pages: switched-off features and "Display" (on boards without a display) are hidden, and the "Features" item is there.
 
 <details>
 <summary><b>Older versions</b> (v0.7.1 to v0.5.6)</summary>
