@@ -7,6 +7,7 @@
 #include <deque>
 #include <string>
 #include <freertos/semphr.h>
+#include <freertos/task.h>
 
 using std::max;
 using std::min;
