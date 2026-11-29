@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <string>
@@ -22,7 +23,29 @@ inline size_t strlcpy(char *dst, const char *src, size_t n) {
   return len;
 }
 
-using String = std::string;
+struct String : std::string {
+  using std::string::string;
+  using std::string::operator=;
+  String(double value, unsigned char decimals) {
+    const int len = snprintf(nullptr, 0, "%.*f", decimals, value);
+    if (len < 0) return;
+    resize(size_t(len) + 1);
+    snprintf(data(), size(), "%.*f", decimals, value);
+    resize(size_t(len));
+  }
+};
+
+inline void configTzTime(const char *, const char *, const char *) {}
+
+constexpr unsigned MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2;
+inline void *heap_caps_calloc(size_t n, size_t size, unsigned) { return calloc(n, size); }
+inline void *heap_caps_malloc(size_t size, unsigned) { return malloc(size); }
+inline void heap_caps_free(void *ptr) { free(ptr); }
+
+struct HostSerial {
+  template <typename... Args> void printf(const char *, Args...) {}
+};
+inline HostSerial Serial;
 
 template <typename T> T constrain(T x, T low, T high) {
   return std::clamp(x, low, high);
