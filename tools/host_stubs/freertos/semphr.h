@@ -6,5 +6,6 @@ inline SemaphoreHandle_t xSemaphoreCreateMutex() {
   static int mutex;
   return &mutex;
 }
-inline int xSemaphoreTake(SemaphoreHandle_t, TickType_t) { return pdTRUE; }
-inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
+inline unsigned hostSemaphoreTakes = 0, hostSemaphoreGives = 0;
+inline int xSemaphoreTake(SemaphoreHandle_t, TickType_t) { ++hostSemaphoreTakes; return pdTRUE; }
+inline int xSemaphoreGive(SemaphoreHandle_t) { ++hostSemaphoreGives; return pdTRUE; }
