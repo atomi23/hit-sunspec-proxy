@@ -2,11 +2,18 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.2
+## New in v0.7.3
 - **Web UI stays reachable:** If the web server or the HTTPS proxy hung, SunSpec kept running but the pages would not open until the device was power-cycled. A self-test now queries port 80 via 127.0.0.1 every 30 s and restarts the device after about 2 minutes without an answer. If only port 443 hangs, port 80 stops redirecting to HTTPS at once; after 10 minutes the device restarts as well. Every restart by the self-test is logged with its reason in the system log.
 
 <details>
-<summary><b>Older versions</b> (v0.7.1 to v0.5.6)</summary>
+<summary><b>Older versions</b> (v0.7.2 to v0.5.6)</summary>
+
+### v0.7.2
+- **Active power limit (APC):** When an active limit is switched off again, the gateway now also writes that to the inverter (registers 279/280). Until now the inverter stayed limited. This also holds after a restart and for a limit set through SunSpec.
+- **SunSpec:** Names of Tasmota sensors with umlauts (e.g. "Zähler") are correct in the name registers of model 203. Until now the affected registers were corrupted.
+- **History:** Right after an interval change, the 24 h curve no longer shows the previous interval's average in the new one. Curve and bars are no longer read while the gateway is changing the history data.
+- **"Overview" page:** Sizes in MB follow the selected language (German "4,0 MB" instead of "4.0 MB").
+- **"Firmware and reset" page:** The sidebar shows the same menu items as the other pages: switched-off features and "Display" (on boards without a display) are hidden, and the "Features" item is there.
 
 ### v0.7.1
 - **Bluetooth LED strip via KNX (T-Connect-Pro only):** The smallest brightness value (DPT 5.001, raw value 1) dims the strip to 1 % instead of switching it off. Only 0 switches off.

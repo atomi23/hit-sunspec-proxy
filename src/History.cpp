@@ -246,20 +246,19 @@ void day(JsonDocument &out) {
     out["valid"] = false;
     return;
   }
+  Guard guard;
   const uint32_t nowSlot = uint32_t(time(nullptr)) / SLOT_S;
   out["valid"] = true;
   out["end"] = uint64_t(nowSlot) * SLOT_S;
   JsonArray pv = out["pv"].to<JsonArray>(), bat = out["bat"].to<JsonArray>();
   JsonArray grid = out["grid"].to<JsonArray>(), house = out["house"].to<JsonArray>();
-  // läuft im Web-Task, flushSlot() in der Hauptschleife setzt sumN zwischendurch auf 0: einmal kopieren
-  const int32_t n = int32_t(sumN);
-  const int32_t sPv = sumPv, sBat = sumBat, sGrid = sumGrid, sHouse = sumHouse;
   for (int k = SLOTS - 1; k >= 0; k--) {
     const uint32_t s = nowSlot - uint32_t(k);
     const int i = s % SLOTS;
-    if (s == nowSlot && n) { // laufender Slot
-      pv.add(sPv / n); bat.add(sBat / n);
-      grid.add(sGrid / n); house.add(sHouse / n);
+    if (s == nowSlot && curSlot == nowSlot && sumN) { // laufender Slot
+      const int32_t n = int32_t(sumN);
+      pv.add(sumPv / n); bat.add(sumBat / n);
+      grid.add(sumGrid / n); house.add(sumHouse / n);
     } else if (st->slotStamp[i] == s) {
       pv.add(st->slots[i].pv); bat.add(st->slots[i].bat);
       grid.add(st->slots[i].grid); house.add(st->slots[i].house);
@@ -277,6 +276,7 @@ void bars(const char *unit, int count, JsonDocument &out) {
   tot["imp"] = serialized(String(gLive.energyImpKwh, 1));
   tot["exp"] = serialized(String(gLive.energyExpKwh, 1));
   if (!st) return;
+  Guard guard;
   char label[16];
   const bool haveToday = st->dayKey != 0;
   const Bar td = haveToday ? today() : Bar{};

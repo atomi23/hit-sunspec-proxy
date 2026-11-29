@@ -41,52 +41,26 @@ inline std::atomic<uint32_t> nowMs{1000};
 inline uint32_t millis() { return nowMs; }
 inline void delay(uint32_t ms) { nowMs += ms; }
 """,
-    "freertos/task.h": r"""
-#pragma once
-#include <freertos/FreeRTOS.h>
-#include <chrono>
-#include <condition_variable>
-#include <cstdlib>
-#include <mutex>
-#include <thread>
-struct Task {
-  std::mutex lock;
-  std::condition_variable cv;
-  bool notified = false, waiting = false, inGet = false, releaseGet = false;
-};
-using TaskHandle_t = Task *;
-inline Task *replayTask = nullptr;
-inline thread_local Task *currentTask = nullptr;
-constexpr int pdPASS = 1;
-template <typename Predicate>
-void waitFor(Task &t, std::unique_lock<std::mutex> &lock, Predicate pred) {
-  if (!t.cv.wait_for(lock, std::chrono::seconds(5), pred)) std::abort();
-}
-inline int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, unsigned, void *arg,
-                                   int, TaskHandle_t *handle, int) {
-  *handle = replayTask = new Task;
-  std::thread([=, task = *handle] { currentTask = task; fn(arg); }).detach();
-  return pdPASS;
-}
-inline void ulTaskNotifyTake(int, TickType_t) {
-  auto &t = *currentTask;
-  std::unique_lock<std::mutex> lock(t.lock);
-  t.waiting = true;
-  t.cv.notify_all();
-  waitFor(t, lock, [&] { return t.notified; });
-  t.waiting = t.notified = false;
-}
-inline void xTaskNotifyGive(TaskHandle_t t) {
-  std::lock_guard<std::mutex> lock(t->lock);
-  t->notified = true;
-  t->cv.notify_all();
-}
-""",
     "HTTPClient.h": r"""
 #pragma once
 #include <Arduino.h>
 #include <freertos/task.h>
 #include <cassert>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <mutex>
+struct Task {
+  std::mutex lock;
+  std::condition_variable cv;
+  bool notified = false, waiting = false, inGet = false, releaseGet = false;
+};
+inline Task *replayTask = nullptr;
+inline thread_local Task *currentTask = nullptr;
+template <typename Predicate>
+void waitFor(Task &t, std::unique_lock<std::mutex> &lock, Predicate pred) {
+  if (!t.cv.wait_for(lock, std::chrono::seconds(5), pred)) std::abort();
+}
 inline bool silentMeter = false;
 inline unsigned requests = 0;
 inline String lastUrl;
@@ -123,8 +97,32 @@ PROGRAM = r"""
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <freertos/semphr.h>
+#include <thread>
 #include "LiveData.h"
 #include "TasmotaClient.h"
+
+int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, uint32_t, void *arg,
+                            int, TaskHandle_t *handle, int) {
+  auto *task = new Task;
+  *handle = replayTask = task;
+  std::thread([=] { currentTask = task; fn(arg); }).detach();
+  return pdPASS;
+}
+uint32_t ulTaskNotifyTake(int, TickType_t) {
+  auto &t = *currentTask;
+  std::unique_lock<std::mutex> lock(t.lock);
+  t.waiting = true;
+  t.cv.notify_all();
+  waitFor(t, lock, [&] { return t.notified; });
+  t.waiting = t.notified = false;
+  return 1;
+}
+void xTaskNotifyGive(TaskHandle_t handle) {
+  auto &t = *static_cast<Task *>(handle);
+  std::lock_guard<std::mutex> lock(t.lock);
+  t.notified = true;
+  t.cv.notify_all();
+}
 
 constexpr uint32_t LOOP_TICK_MS = 2;
 struct Service {

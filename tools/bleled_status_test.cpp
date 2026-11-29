@@ -4,6 +4,7 @@
 #include "LotusLantern.h"
 #include <esp_gattc_api.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <cassert>
 #include <initializer_list>
 
@@ -32,6 +33,8 @@ uint32_t ulTaskNotifyTake(int, TickType_t) {
   step = false;
   return 1;
 }
+
+void xTaskNotifyGive(TaskHandle_t) {}
 
 esp_err_t esp_ble_gattc_write_char(uint8_t, uint16_t, uint16_t, uint16_t len, uint8_t *data, int writeType, int) {
   assert(nextWrite != endWrites);

@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <string>
 #include <freertos/semphr.h>
+#include <freertos/task.h>
 
 using std::max;
 using std::min;
@@ -21,7 +23,34 @@ inline size_t strlcpy(char *dst, const char *src, size_t n) {
   return len;
 }
 
-using String = std::string;
+struct String : std::string {
+  using std::string::string;
+  using std::string::operator=;
+  String(const std::string &s) : std::string(s) {}
+  String(std::string &&s) : std::string(std::move(s)) {}
+  String(double value, unsigned char decimals) {
+    const int len = snprintf(nullptr, 0, "%.*f", decimals, value);
+    if (len < 0) return;
+    resize(size_t(len) + 1);
+    snprintf(data(), size(), "%.*f", decimals, value);
+    resize(size_t(len));
+  }
+};
+inline String operator+(const String &s, uint16_t v) {
+  return String(static_cast<const std::string &>(s) + std::to_string(v));
+}
+
+inline void configTzTime(const char *, const char *, const char *) {}
+
+constexpr unsigned MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2;
+inline void *heap_caps_calloc(size_t n, size_t size, unsigned) { return calloc(n, size); }
+inline void *heap_caps_malloc(size_t size, unsigned) { return malloc(size); }
+inline void heap_caps_free(void *ptr) { free(ptr); }
+
+struct HostSerial {
+  template <typename... Args> void printf(const char *, Args...) {}
+};
+inline HostSerial Serial;
 
 template <typename T> T constrain(T x, T low, T high) {
   return std::clamp(x, low, high);
@@ -34,6 +63,7 @@ inline uint32_t micros() {
   static uint32_t t = 0;
   return t += 100;
 }
+inline void delay(uint32_t) {}
 inline void delayMicroseconds(uint32_t) {}
 
 constexpr uint32_t SERIAL_8N1 = 0;
