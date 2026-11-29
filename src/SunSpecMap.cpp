@@ -13,7 +13,7 @@ static void putStr(uint16_t *regs, int off, const char *s, int words) {
   memset(buf, 0, sizeof(buf));
   strncpy(buf, s ? s : "", words * 2);
   for (int i = 0; i < words; i++) {
-    regs[off + i] = (uint16_t(buf[i * 2]) << 8) | uint16_t(buf[i * 2 + 1]);
+    regs[off + i] = (uint16_t(uint8_t(buf[i * 2])) << 8) | uint8_t(buf[i * 2 + 1]);
   }
 }
 
