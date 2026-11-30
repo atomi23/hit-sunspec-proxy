@@ -257,7 +257,7 @@ function drawBars(){
   rows.forEach((r,i)=>{const cx=x0+slot*i+slot/2;
     vis.forEach(([k,c,l],j)=>{if(r[k]==null)return;const v=+r[k],bx=cx+(j-vis.length/2)*bw;
       g+=`<rect x="${bx.toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${(y1-y(v)).toFixed(1)}" rx="2" style="fill:${c}"><title>${label(r.k)} · ${T(l)} ${num(v,1)} kWh</title></rect>`;});
-    if(i%every===0)g+=`<text x="${cx}" y="${y1+18}" text-anchor="middle">${UNIT==='total'?r.k:label(r.k)}</text>`;});
+    if(i%every===0)g+=`<text x="${Math.min(Math.max(cx,22),WB-22)}" y="${y1+18}" text-anchor="middle">${UNIT==='total'?r.k:label(r.k)}</text>`;});
   $('cby').innerHTML=a+`<text x="${X0}" y="12">kWh</text>`;
   svg.innerHTML=g;
   const cur=rows[rows.length-1],pv=+cur.pv||0,imp=+cur.imp||0,exp=+cur.exp||0,use=cur.house==null?null:+cur.house;
