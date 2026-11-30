@@ -16,7 +16,8 @@
 .bchart .yax{width:56px}
 .bchart .none{display:flex;align-items:center;justify-content:center;height:100%;padding:0 12px;box-sizing:border-box;text-align:center;color:var(--dim);font:400 12px var(--font)}
 .bwrap{display:flex;flex:1 1 0;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;--l:#000;--r:#000;
-  -webkit-mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r));mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r))}
+  --fade:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r)) top/100% calc(100% - 36px) no-repeat,linear-gradient(#000,#000) bottom/100% 36px no-repeat;
+  -webkit-mask:var(--fade);mask:var(--fade)}
 .bwrap.l{--l:transparent}.bwrap.r{--r:transparent}
 @media(max-height:720px),(max-width:860px){
   .main:has(.hist){height:auto;overflow:visible}
@@ -248,8 +249,10 @@ function drawBars(){
   if(!n){fitB(fw);svg.innerHTML=`<foreignObject width="100%" height="100%"><div class="none">${T('none')}</div></foreignObject>`;$('kpis').innerHTML='';return;}
   let hi=0;rows.forEach(r=>vis.forEach(([k])=>{if(r[k]!=null)hi=Math.max(hi,+r[k]);}));if(hi<=0)hi=1;
   const step=niceStep(hi);hi=Math.ceil(hi/step)*step;
-  // Unter 4 px je Balken scrollt das Diagramm waagrecht, mit genug Platz für ein Datum unter jeder Gruppe.
-  const dense=(fw-16)/n<pitch;({w:WB,h:HB}=fitB(dense?n*Math.max(pitch,44)+16:fw));
+  // Unter 4 px je Balken scrollt das Diagramm waagrecht, mit Platz für ein Datum unter jeder Gruppe;
+  // die Gruppenbreite teilt die sichtbare Breite, damit am rechten Ende nur ganze Gruppen zu sehen sind.
+  const dense=(fw-16)/n<pitch,ds=(fw-16)/Math.max(1,Math.floor((fw-16)/Math.max(pitch,44)));
+  ({w:WB,h:HB}=fitB(dense?n*ds+16:fw));
   const y0=20,y1=HB-36,x0=0,x1=WB-16,slot=(x1-x0)/n,bw=Math.min(22,slot/(vis.length+1));
   const y=v=>y1-(y1-y0)*v/hi;let g='',a='';
   for(let v=0;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;a+=`<text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v,step<1?1:0)}</text>`;}
