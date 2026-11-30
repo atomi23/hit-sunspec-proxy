@@ -1149,22 +1149,19 @@ void begin() {
 
   server.on("/api/screen", HTTP_GET, [](AsyncWebServerRequest *req) {
     if (!requireAuth(req)) return;
-    size_t len = 0;
-    int w = 0, h = 0;
-    const uint8_t *fb = StatusDisplay::frame(len, w, h);
-    if (!fb) {
+    const auto frame = StatusDisplay::frame();
+    if (!frame.data) {
       req->send(503, "text/plain", "kein Bildpuffer");
       return;
     }
-    auto *r = req->beginResponse("application/octet-stream", len,
-                                 [fb, len](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
+    auto *r = req->beginResponse("application/octet-stream", frame.size,
+                                 [fb = frame.data, len = frame.size](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
                                    size_t n = min(maxLen, len - index);
-                                   memcpy(buf, fb + index, n);
-                                   if (index + n >= len) StatusDisplay::frameDone();
+                                   memcpy(buf, fb.get() + index, n);
                                    return n;
                                  });
-    r->addHeader("X-Width", String(w));
-    r->addHeader("X-Height", String(h));
+    r->addHeader("X-Width", String(frame.width));
+    r->addHeader("X-Height", String(frame.height));
     r->addHeader("Cache-Control", "no-store");
     req->send(r);
   });

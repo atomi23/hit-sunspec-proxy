@@ -19,9 +19,7 @@ static uint32_t lastActivity = 0;
 static bool asleep = true;
 static volatile bool tapRequested = false;
 // fertige Bilder für die Web-Ansicht; der Zeichenpuffer selbst ist mitten im Neuzeichnen unvollständig
-static uint8_t *snap = nullptr;
-static size_t snapLen = 0;
-static volatile uint32_t snapLockedAt = 0; // während einer Übertragung nicht überschreiben
+static DisplayFrameBuffer frames;
 static AppConfig local;
 static DisplaySchedule::Control backlight;
 
@@ -399,8 +397,12 @@ static void redraw() {
     else drawPageSystem();
   }
   if (buffered) canvas.pushSprite(0, 0);
-  const bool locked = snapLockedAt && millis() - snapLockedAt < 5000;
-  if (snap && !locked) memcpy(snap, canvas.getBuffer(), snapLen);
+  if (buffered && canvas.getColorDepth() == 16) {
+    frames.publish(canvas.getBuffer(), canvas.width(), canvas.height(), [](size_t size) {
+      auto *data = static_cast<uint8_t *>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+      return data ? std::shared_ptr<uint8_t>(data, heap_caps_free) : std::shared_ptr<uint8_t>{};
+    });
+  }
 }
 
 static void allocCanvas() {
@@ -415,11 +417,6 @@ static void allocCanvas() {
   }
   buffered = canvas.getBuffer() != nullptr;
   gfx = buffered ? static_cast<lgfx::LovyanGFX *>(&canvas) : &panel;
-  if (buffered && canvas.getColorDepth() == 16) {
-    snapLen = size_t(w) * h * 2;
-    snap = static_cast<uint8_t *>(heap_caps_malloc(snapLen, MALLOC_CAP_SPIRAM));
-    if (snap) memset(snap, 0, snapLen);
-  }
   Serial.printf("Display: %s\n", buffered ? (canvas.getColorDepth() == 16 ? "Puffer 16 Bit" : "Puffer 8 Bit")
                                           : "ohne Puffer");
 }
@@ -492,16 +489,7 @@ void setKnxSwitch(bool on) {
 
 void clearKnxSwitch() { backlight.clearOverride(); }
 
-const uint8_t *frame(size_t &len, int &w, int &h) {
-  if (!ready || !snap) return nullptr;
-  w = canvas.width();
-  h = canvas.height();
-  len = snapLen;
-  snapLockedAt = millis() | 1;
-  return snap;
-}
-
-void frameDone() { snapLockedAt = 0; }
+DisplayFrame frame() { return frames.snapshot(); }
 
 void requestTap() { tapRequested = true; }
 
@@ -549,8 +537,7 @@ void loop() {}
 void applyConfig(const AppConfig &) {}
 void setKnxSwitch(bool) {}
 void clearKnxSwitch() {}
-const uint8_t *frame(size_t &, int &, int &) { return nullptr; }
-void frameDone() {}
+DisplayFrame frame() { return {}; }
 void requestTap() {}
 }
 
