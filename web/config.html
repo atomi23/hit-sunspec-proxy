@@ -624,7 +624,7 @@ async function save(){const f=document.getElementById('f');const body={};
 if(scheduleToggle.checked){
   for(const row of document.querySelectorAll('#displayDays tr')){
     const [day,start,end]=row.querySelectorAll('input');
-    if(day.checked&&(!start.reportValidity()||!end.reportValidity()))return;
+    if(day.checked&&(!start.reportValidity()||!end.reportValidity()))return false;
   }
 }
 [...f.elements].forEach(el=>{if(!el.name||el.dataset.knx)return;if(el.type==='checkbox')body[el.name]=el.checked;else if(el.type==='number')body[el.name]=Number(el.value);else body[el.name]=el.value;});
@@ -633,7 +633,8 @@ body.displayWeek=collectDisplayWeek();
 const m=document.getElementById('saved');
 let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
 m.textContent=ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");m.style.color=ok?'var(--acc)':'var(--fault)';
-if(ok){setTimeout(()=>m.textContent='',2500);load();}}
+if(ok){setTimeout(()=>m.textContent='',2500);load();}
+return ok;}
 async function poll(){await fetch('/api/poll',{method:'POST'});refresh();}
 async function newCode(){
   if(!confirm(uiText('Neuen Zugangscode erzeugen? Der alte Code gilt dann nicht mehr. Der neue steht auf dem Display.',"Generate a new access code? The old code will stop working. Read the new code from the display.")))return;
@@ -642,7 +643,7 @@ async function newCode(){
   if(r&&r.ok)location.reload();
 }
 async function applyCtrl(){
-  await save();
+  if(!await save())return;
   const start=await(await fetch('/api/control/apply',{method:'POST'})).json();
   let r=start;
   for(let i=0;i<40&&(r.pending||!r.done);i++){await new Promise(x=>setTimeout(x,250));r=await(await fetch('/api/control/result')).json();}
