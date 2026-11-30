@@ -14,6 +14,7 @@
 .bchart{display:flex;flex:1 1 0;min-height:140px}
 .bchart .chart{flex:none;height:100%;min-height:0}
 .bchart .yax{width:56px}
+.bchart .none{display:flex;align-items:center;justify-content:center;height:100%;padding:0 12px;box-sizing:border-box;text-align:center;color:var(--dim);font:400 12px var(--font)}
 .bwrap{display:flex;flex:1 1 0;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;--l:#000;--r:#000;
   -webkit-mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r));mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r))}
 .bwrap.l{--l:transparent}.bwrap.r{--r:transparent}
@@ -242,8 +243,9 @@ function drawBars(){
   const svg=$('cb');let rows=BARS.bars||[];
   if(UNIT==='total'){const tt=BARS.total||{};rows=[{k:T('total'),pv:+tt.pv,imp:+tt.imp,exp:+tt.exp,house:null,chg:null,dis:null}];}
   const vis=BSER.filter(([k])=>!hiddenB.has(k));
-  const n=rows.length,fw=Math.max(264,$('cbw').clientWidth),pitch=(vis.length+1)*4;
-  if(!n){const fh=fitB(fw);$('cby').innerHTML='';svg.innerHTML=`<text x="50%" y="${Math.round(fh.h/2)}" text-anchor="middle">${T('none')}</text>`;$('kpis').innerHTML='';return;}
+  const n=rows.length;$('cby').style.display=n?'':'none';
+  const fw=$('cbw').clientWidth||904,pitch=(vis.length+1)*4;
+  if(!n){fitB(fw);svg.innerHTML=`<foreignObject width="100%" height="100%"><div class="none">${T('none')}</div></foreignObject>`;$('kpis').innerHTML='';return;}
   let hi=0;rows.forEach(r=>vis.forEach(([k])=>{if(r[k]!=null)hi=Math.max(hi,+r[k]);}));if(hi<=0)hi=1;
   const step=niceStep(hi);hi=Math.ceil(hi/step)*step;
   // Unter 4 px je Balken scrollt das Diagramm waagrecht, mit genug Platz für ein Datum unter jeder Gruppe.
