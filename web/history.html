@@ -137,11 +137,6 @@ const TX={
    mBal:'Balance',mPos:'All positive'}
 };
 const T=k=>(TX[LANG]||TX.de)[k];
-// Akkudetails (eigener Abruf alle 30 s); nur Zeilen mit Werten
-let BAT=null,BAT_AT=0;
-function batRows(F){const m=(BAT&&BAT.merged)||{},r=[];if(F.akku===false)return r;
-  if(m.cellTempMax!==undefined)r.push([T('ctmax'),m.cellTempMax+' °C']);
-  if(m.cellDiffMv!==undefined)r.push([T('cspread'),m.cellDiffMv+' mV']);return r;}
 const $=id=>document.getElementById(id);
 const SER=[['pv','var(--c-pv)'],['use','var(--c-house)'],['imp','var(--c-imp)'],['exp','var(--c-exp)'],['chg','var(--c-chg)'],['dis','var(--c-dis)']];
 const hidden=new Set();
