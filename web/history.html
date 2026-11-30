@@ -11,10 +11,16 @@
 .hist .panel h2{margin-bottom:8px}
 .hist .hint{margin-top:4px}
 .chart{display:block;width:100%;flex:1 1 0;height:0;min-height:140px;overflow:visible}
+.bchart{display:flex;flex:1 1 0;min-height:140px}
+.bchart .chart{flex:none;height:100%;min-height:0}
+.bchart .yax{width:56px}
+.bwrap{display:flex;flex:1 1 0;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;--l:#000;--r:#000;
+  -webkit-mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r));mask-image:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r))}
+.bwrap.l{--l:transparent}.bwrap.r{--r:transparent}
 @media(max-height:720px),(max-width:860px){
   .main:has(.hist){height:auto;overflow:visible}
   .hist .panel{flex:none}
-  .chart{flex:none;height:260px}
+  .chart,.bchart{flex:none;height:260px}
 }
 .chart .ax{stroke:var(--rule);stroke-width:1}
 .chart .zero{stroke:var(--rule2);stroke-width:1}
@@ -103,7 +109,7 @@
   <h2 data-t="hE">Energie</h2>
   <div class="tabs" id="tabs"></div>
   <div class="legend" id="legB"></div>
-  <svg id="cb" class="chart" viewBox="0 0 960 280" role="img" aria-label="Energie je Zeitraum" data-en-aria-label="Energy per period"></svg>
+  <div class="bchart"><svg id="cby" class="chart yax" aria-hidden="true"></svg><div class="bwrap" id="cbw"><svg id="cb" class="chart" viewBox="0 0 904 280" role="img" aria-label="Energie je Zeitraum" data-en-aria-label="Energy per period"></svg></div></div>
   <div class="kpis" id="kpis"></div>
   <p class="hint" id="since"></p>
 </section>
@@ -201,7 +207,15 @@ function draw24(){
 
 const BSER=[['pv','var(--c-pv)','gen'],['house','var(--c-house)','use'],['imp','var(--c-imp)','imp'],['exp','var(--c-exp)','exp'],['chg','var(--c-chg)','chg'],['dis','var(--c-dis)','dis']];
 const hiddenB=new Set();
-let UNIT='day',BARS=null,barsRequest=0;
+let UNIT='day',BARS=null,barsRequest=0,WBS=0;
+function fitB(w){
+  const box=$('cbw'),svg=$('cb');svg.style.width=w+'px';
+  let h=Math.round(svg.getBoundingClientRect().height);if(h<120)h=280;
+  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);$('cby').setAttribute('viewBox',`0 0 ${X0} ${h}`);
+  if(w!==WBS){WBS=w;box.scrollLeft=box.scrollWidth;}
+  edgeB();return {w,h};
+}
+function edgeB(){const b=$('cbw');b.classList.toggle('l',b.scrollLeft>1);b.classList.toggle('r',b.scrollLeft+b.clientWidth<b.scrollWidth-1);}
 function tabs(){
   const u=[['day','days'],['month','months'],['year','years'],['total','total']];
   $('tabs').innerHTML=u.map(([k,l])=>`<button type="button" class="${UNIT===k?'on':''}" data-u="${k}">${T(l)}</button>`).join('');
@@ -227,20 +241,22 @@ function label(k){
 function drawBars(){
   const svg=$('cb');let rows=BARS.bars||[];
   if(UNIT==='total'){const tt=BARS.total||{};rows=[{k:T('total'),pv:+tt.pv,imp:+tt.imp,exp:+tt.exp,house:null,chg:null,dis:null}];}
-  if(!rows.length){const fh=fit(svg,240);svg.innerHTML=`<text x="50%" y="${Math.round(fh.h/2)}" text-anchor="middle">${T('none')}</text>`;$('kpis').innerHTML='';return;}
   const vis=BSER.filter(([k])=>!hiddenB.has(k));
+  const n=rows.length,fw=Math.max(264,$('cbw').clientWidth),pitch=(vis.length+1)*4;
+  if(!n){const fh=fitB(fw);$('cby').innerHTML='';svg.innerHTML=`<text x="50%" y="${Math.round(fh.h/2)}" text-anchor="middle">${T('none')}</text>`;$('kpis').innerHTML='';return;}
   let hi=0;rows.forEach(r=>vis.forEach(([k])=>{if(r[k]!=null)hi=Math.max(hi,+r[k]);}));if(hi<=0)hi=1;
   const step=niceStep(hi);hi=Math.ceil(hi/step)*step;
-  ({w:WB,h:HB}=fit(svg,280));
-  const y0=20,y1=HB-36,x0=56,x1=WB-16,slot=(x1-x0)/rows.length,bw=Math.max(2,Math.min(22,slot/(vis.length+1)));
-  const y=v=>y1-(y1-y0)*v/hi;let g='';
-  for(let v=0;v<=hi+1e-6;v+=step)g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/><text x="${x0-8}" y="${y(v)+4}" text-anchor="end">${num(v,step<1?1:0)}</text>`;
-  const every=Math.ceil(rows.length/Math.max(6,Math.floor((x1-x0)/70)));
+  // Unter 4 px je Balken scrollt das Diagramm waagrecht, mit genug Platz für ein Datum unter jeder Gruppe.
+  const dense=(fw-16)/n<pitch;({w:WB,h:HB}=fitB(dense?n*Math.max(pitch,44)+16:fw));
+  const y0=20,y1=HB-36,x0=0,x1=WB-16,slot=(x1-x0)/n,bw=Math.min(22,slot/(vis.length+1));
+  const y=v=>y1-(y1-y0)*v/hi;let g='',a='';
+  for(let v=0;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;a+=`<text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v,step<1?1:0)}</text>`;}
+  const every=dense?1:Math.ceil(n/Math.max(6,Math.floor((x1-x0)/70)));
   rows.forEach((r,i)=>{const cx=x0+slot*i+slot/2;
     vis.forEach(([k,c,l],j)=>{if(r[k]==null)return;const v=+r[k],bx=cx+(j-vis.length/2)*bw;
       g+=`<rect x="${bx.toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${(y1-y(v)).toFixed(1)}" rx="2" style="fill:${c}"><title>${label(r.k)} · ${T(l)} ${num(v,1)} kWh</title></rect>`;});
     if(i%every===0)g+=`<text x="${cx}" y="${y1+18}" text-anchor="middle">${UNIT==='total'?r.k:label(r.k)}</text>`;});
-  g+=`<text x="${x0}" y="12">kWh</text>`;
+  $('cby').innerHTML=a+`<text x="${X0}" y="12">kWh</text>`;
   svg.innerHTML=g;
   const cur=rows[rows.length-1],pv=+cur.pv||0,imp=+cur.imp||0,exp=+cur.exp||0,use=cur.house==null?null:+cur.house;
   const k=(lbl,v)=>`<div><span>${lbl}</span><b>${v}</b></div>`;
@@ -271,7 +287,8 @@ async function boot(){
 }
 boot();
 setInterval(()=>{if(!document.hidden){load24();if(UNIT==='day')loadBars();}},60000);
+$('cbw').onscroll=edgeB;
 let rsz=0;const redraw=()=>{clearTimeout(rsz);rsz=setTimeout(()=>{draw24();if(BARS)drawBars();},120);};
-if(window.ResizeObserver){const ro=new ResizeObserver(redraw);ro.observe($('c24'));ro.observe($('cb'));}
+if(window.ResizeObserver){const ro=new ResizeObserver(redraw);ro.observe($('c24'));ro.observe($('cbw'));}
 else window.addEventListener('resize',redraw);
 </script></body></html>
