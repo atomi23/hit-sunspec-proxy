@@ -211,7 +211,7 @@ let UNIT='day',BARS=null,barsRequest=0,WBS=0;
 function fitB(w){
   const box=$('cbw'),svg=$('cb');svg.style.width=w+'px';
   let h=Math.round(svg.getBoundingClientRect().height);if(h<120)h=280;
-  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);$('cby').setAttribute('viewBox',`0 0 ${X0} ${h}`);
+  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);$('cby').setAttribute('viewBox',`0 0 ${X0} ${h}`);$('cby').style.height=h+'px';
   if(w!==WBS){WBS=w;box.scrollLeft=box.scrollWidth;}
   edgeB();return {w,h};
 }
