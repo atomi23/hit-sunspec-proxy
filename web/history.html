@@ -256,7 +256,7 @@ function drawBars(){
   const y0=20,y1=HB-36,x0=0,x1=WB-16,slot=(x1-x0)/n,bw=Math.min(22,slot/(vis.length+1));
   const y=v=>y1-(y1-y0)*v/hi;let g='',a='';
   for(let v=0;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;a+=`<text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v,step<1?1:0)}</text>`;}
-  const every=dense?1:Math.ceil(n/Math.max(6,Math.floor((x1-x0)/70)));
+  const every=dense?1:Math.ceil(n/Math.max(1,Math.floor((x1-x0)/70)));
   rows.forEach((r,i)=>{const cx=x0+slot*i+slot/2;
     vis.forEach(([k,c,l],j)=>{if(r[k]==null)return;const v=+r[k],bx=cx+(j-vis.length/2)*bw;
       g+=`<rect x="${bx.toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${(y1-y(v)).toFixed(1)}" rx="2" style="fill:${c}"><title>${label(r.k)} · ${T(l)} ${num(v,1)} kWh</title></rect>`;});
