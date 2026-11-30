@@ -201,11 +201,18 @@ function draw24(){
 
 const BSER=[['pv','var(--c-pv)','gen'],['house','var(--c-house)','use'],['imp','var(--c-imp)','imp'],['exp','var(--c-exp)','exp'],['chg','var(--c-chg)','chg'],['dis','var(--c-dis)','dis']];
 const hiddenB=new Set();
-let UNIT='day',BARS=null;
+let UNIT='day',BARS=null,barsRequest=0;
 function tabs(){
   const u=[['day','days'],['month','months'],['year','years'],['total','total']];
   $('tabs').innerHTML=u.map(([k,l])=>`<button type="button" class="${UNIT===k?'on':''}" data-u="${k}">${T(l)}</button>`).join('');
-  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{UNIT=b.dataset.u;tabs();loadBars();});
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const unit=b.dataset.u;
+    if(unit!==UNIT){
+      UNIT=unit;BARS=null;
+      for(const id of ['cb','kpis','since'])$(id).textContent='';
+    }
+    tabs();loadBars();
+  });
   legendB();
 }
 function legendB(){
@@ -243,8 +250,11 @@ function drawBars(){
   const s=String(BARS.since||'');$('since').textContent=s.length===8?T('since')(s.slice(6)+'.'+s.slice(4,6)+'.'+s.slice(0,4)):'';
 }
 async function loadBars(){
-  const u=UNIT==='total'?'day':UNIT,n=UNIT==='day'?31:UNIT==='month'?24:40;
-  BARS=await(await fetch(`/api/history/bars?unit=${u}&n=${n}`)).json();drawBars();
+  const unit=UNIT,request=++barsRequest;
+  const u=unit==='total'?'day':unit,n=unit==='day'?31:unit==='month'?24:40;
+  const bars=await(await fetch(`/api/history/bars?unit=${u}&n=${n}`)).json();
+  if(request!==barsRequest||unit!==UNIT)return;
+  BARS=bars;drawBars();
 }
 async function load24(){
   D24=await(await fetch('/api/history/day')).json();
