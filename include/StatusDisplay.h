@@ -1,4 +1,5 @@
 #pragma once
+#include "DisplayFrame.h"
 #include "AppConfig.h"
 #include "LiveData.h"
 
@@ -9,7 +10,6 @@ namespace StatusDisplay {
   void setKnxSwitch(bool on);
   void clearKnxSwitch();
   // Web-Live-Ansicht: Bildpuffer RGB565 (Byte-Reihenfolge wie am Panel: High-Byte zuerst), nullptr ohne Puffer
-  const uint8_t *frame(size_t &len, int &w, int &h); // sperrt das Bild bis frameDone(), höchstens 5 s
-  void frameDone();
+  DisplayFrame frame();
   void requestTap(); // wie Antippen; wird im loop() ausgeführt
 }

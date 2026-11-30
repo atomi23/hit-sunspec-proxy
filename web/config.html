@@ -506,11 +506,18 @@ function route(){
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
-async function drawScreen(){
+let screenPending=false,screenRefreshQueued=false;
+async function drawScreen(explicit=false){
   const card=document.getElementById('display');
   if(!card||!card.classList.contains('show')||document.hidden)return;
+  if(screenPending){
+    if(explicit)screenRefreshQueued=true;
+    return;
+  }
+  screenPending=true;
   try{
-    const r=await fetch('/api/screen',{cache:'no-store'});if(!r.ok)return;
+    const r=await fetch('/api/screen',{cache:'no-store'});
+    if(!r.ok){await r.body?.cancel();return;}
     const w=Number(r.headers.get('X-Width'))||480,h=Number(r.headers.get('X-Height'))||222;
     const b=new Uint8Array(await r.arrayBuffer());
     const cv=document.getElementById('scr');if(cv.width!==w){cv.width=w;cv.height=h;}
@@ -518,12 +525,15 @@ async function drawScreen(){
     for(let i=0,j=0;i+1<b.length;i+=2,j+=4){const v=(b[i]<<8)|b[i+1];
       d[j]=((v>>11)&31)*255/31;d[j+1]=((v>>5)&63)*255/63;d[j+2]=(v&31)*255/31;d[j+3]=255;}
     ctx.putImageData(img,0,0);
-  }catch(e){}
+  }catch(e){}finally{
+    screenPending=false;
+    if(screenRefreshQueued){screenRefreshQueued=false;drawScreen();}
+  }
 }
 setInterval(drawScreen,2000);
-window.addEventListener('hashchange',drawScreen);
+window.addEventListener('hashchange',()=>drawScreen(true));
 document.getElementById('scr').addEventListener('click',async()=>{
-  await fetch('/api/display/tap',{method:'POST'});setTimeout(drawScreen,400);});
+  await fetch('/api/display/tap',{method:'POST'});setTimeout(()=>drawScreen(true),400);});
 const scheduleToggle=document.getElementById('f').elements.namedItem('displayScheduleEnabled');
 const displayWeek=document.getElementById('displayWeek');
 function showDisplayWeek(){displayWeek.hidden=!scheduleToggle.checked;}
