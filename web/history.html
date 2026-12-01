@@ -19,7 +19,7 @@
   --fade:linear-gradient(90deg,var(--l),#000 32px,#000 calc(100% - 32px),var(--r)) top/100% calc(100% - 36px) no-repeat,linear-gradient(#000,#000) bottom/100% 36px no-repeat;
   -webkit-mask:var(--fade);mask:var(--fade)}
 .bwrap.l{--l:transparent}.bwrap.r{--r:transparent}
-.bar-tip{position:fixed;z-index:10;pointer-events:none;box-sizing:border-box;width:max-content;max-width:calc(100% - 16px);
+.bar-tip{position:fixed;z-index:10;pointer-events:none;box-sizing:border-box;width:max-content;
   padding:6px 10px;border:1px solid var(--rule2);border-radius:8px;background:var(--well);color:var(--ink);
   font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;box-shadow:0 2px 8px #0003}
 @media(max-height:720px),(max-width:860px){
@@ -217,11 +217,15 @@ let UNIT='day',BARS=null,barsRequest=0,WBS=0;
 const barTip=$('barTip');
 function hideBarTip(){barTip.hidden=true;}
 function showBarTip(bar,tapY){
+  const viewport=window.visualViewport,root=document.documentElement,gap=8;
+  const left=viewport?viewport.offsetLeft:0,top=viewport?viewport.offsetTop:0;
+  const width=viewport?viewport.width:root.clientWidth,height=viewport?viewport.height:root.clientHeight;
+  barTip.style.maxWidth=Math.max(0,width-2*gap)+'px';
   barTip.textContent=bar.querySelector('title').textContent;barTip.hidden=false;
-  const r=bar.getBoundingClientRect(),tip=barTip.getBoundingClientRect(),root=document.documentElement,gap=8;
+  const r=bar.getBoundingClientRect(),tip=barTip.getBoundingClientRect();
   const x=r.left+(r.width-tip.width)/2,y=r.top-tip.height-gap;
-  barTip.style.left=Math.max(gap,Math.min(x,root.clientWidth-tip.width-gap))+'px';
-  barTip.style.top=Math.max(gap,Math.min(y<gap?tapY+gap:y,root.clientHeight-tip.height-gap))+'px';
+  barTip.style.left=Math.max(left+gap,Math.min(x,left+width-tip.width-gap))+'px';
+  barTip.style.top=Math.max(top+gap,Math.min(y<top+gap?tapY+gap:y,top+height-tip.height-gap))+'px';
 }
 function fitB(w){
   const box=$('cbw'),svg=$('cb');svg.style.width=w+'px';

@@ -181,6 +181,26 @@ def test_energy_tap(page, history_html, screenshot):
     print("PASS: swiping from a bar scrolls the chart and leaves no tooltip.")
 
 
+def test_energy_zoom(page, history_html):
+    open_energy_chart(page, history_html)
+    page.locator(".bars").evaluate("el => el.scrollIntoView({block: 'start'})")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.9})
+    bar = page.locator("#cb rect").nth(-24).bounding_box()
+    page.touchscreen.tap(bar["x"] + bar["width"] / 2, bar["y"] + 8)
+    tip = page.locator("#barTip")
+    expect(tip).to_be_visible()
+    expect(tip).to_have_text("28.10. · Produced 9.2 kWh")
+    bounds = tip.evaluate("""el => {
+      const {left, right, top, bottom} = el.getBoundingClientRect();
+      const {offsetLeft, offsetTop, width, height} = window.visualViewport;
+      return [left - offsetLeft, offsetLeft + width - right,
+              top - offsetTop, offsetTop + height - bottom];
+    }""")
+    assert min(bounds) >= 0, f"tooltip overflows the visual viewport: {bounds}"
+    print("PASS: after zooming, the whole tooltip stays in the visible viewport.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history-html", type=Path, default=WEB / "history.html")
@@ -196,3 +216,5 @@ if __name__ == "__main__":
         test_energy_hover(desktop, args.history_html)
         phone = browser.new_page(viewport={"width": 390, "height": 720}, is_mobile=True, has_touch=True)
         test_energy_tap(phone, args.history_html, args.tap_screenshot)
+        zoomed = browser.new_page(viewport={"width": 390, "height": 720}, is_mobile=True, has_touch=True)
+        test_energy_zoom(zoomed, args.history_html)
