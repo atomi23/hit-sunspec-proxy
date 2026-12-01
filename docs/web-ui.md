@@ -54,8 +54,12 @@ Wählbar wie die anderen Designs, aber mit eigener Menüführung und einem Energ
 
 Leistung der letzten 24 Stunden: PV, Netzbezug und Akkuentladung erscheinen als Flächen, Hausverbrauch
 und Akkuladung als Linien oberhalb der Null-Linie. Nur die Einspeisung liegt in der Ansicht **Bilanz**
-unterhalb der Null-Linie; mit **Alles positiv** erscheint auch sie oberhalb. Darunter steht die Energie
-je Tag, Monat, Jahr und gesamt. Die Verlaufsdaten lassen sich als CSV herunterladen.
+unterhalb der Null-Linie; mit **Alles positiv** erscheint auch sie oberhalb. Darunter zeigen Balken
+die Energie je Tag, Monat, Jahr und gesamt. Auf einem Touchscreen öffnet ein Tipp auf einen Balken
+einen Tooltip mit Zeitraum, Datenreihe und Energiewert in kWh, normalerweise über dem Balken. Ein
+Tipp auf einen anderen Balken wechselt die Anzeige; ein Tipp daneben, Scrollen oder ein Neuzeichnen
+des Diagramms blendet sie aus. Mit der Maus genügt es, den Zeiger über den Balken zu halten.
+Die Verlaufsdaten lassen sich als CSV herunterladen.
 
 ![Verlauf](screenshots/history.jpg)
 
