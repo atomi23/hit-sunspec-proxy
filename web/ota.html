@@ -4,7 +4,8 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="color-scheme" content="dark"/><title data-en="Firmware and reset · HIT Proxy">Firmware und Reset · HIT Proxy</title>
 <link rel="stylesheet" href="/a.css"/>
-<style>input[type=file]{width:100%;margin:14px 0;color:var(--ink)}.card{max-width:720px}.card+.card{margin-top:16px}.danger{background:var(--fault);color:#2a0d0a}</style>
+<style>input[type=file]{width:100%;margin:14px 0;color:var(--ink)}.card{max-width:720px}.card+.card{margin-top:16px}.danger{background:var(--fault);color:#2a0d0a}
+#upload:disabled{cursor:default;opacity:.55;filter:none}</style>
 </head><body><div class="app">
 <aside class="side">
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M18 6 10 18h6l-2 8 8-12h-6z" style="fill:var(--bg)"/></svg><div><b>HIT-Proxy</b><span data-en="SunSpec for Consolinno">SunSpec für Consolinno</span></div></div>
@@ -60,7 +61,7 @@
 <h2 data-en="Firmware update">Firmware-Update</h2>
 <label data-en="Firmware file (firmware.bin)">Firmware-Datei (firmware.bin)</label>
 <input type="file" id="f" accept=".bin,application/octet-stream"/>
-<button type="button" onclick="go()" data-en="Upload">Hochladen</button>
+<button type="button" id="upload" onclick="go()" data-en="Upload">Hochladen</button>
 <div id="bar"><div id="fill"></div></div>
 <div id="msg" class="muted" style="margin-top:10px"></div>
 <p class="hint" data-en="Your settings are retained. The device restarts after the upload; do not disconnect power. If the new image fails, the device starts with the previous firmware.">Einstellungen bleiben erhalten. Nach dem Hochladen startet das Gerät neu, dabei den Strom nicht trennen.
@@ -111,9 +112,12 @@ async function restart(){
   if(r&&r.ok)setTimeout(()=>location.reload(),10000);
 }
 async function go(){
-  const file=document.getElementById('f').files[0];
+  const button=document.getElementById('upload'),input=document.getElementById('f');
+  if(button.disabled)return;
+  const file=input.files[0];
   if(!file){alert(uiText('Bitte firmware.bin wählen','Select firmware.bin'));return;}
   if(!file.name.endsWith('.bin')){if(!confirm(uiText('Keine .bin — trotzdem?','This is not a .bin file. Continue?')))return;}
+  button.disabled=input.disabled=true;
   const msg=document.getElementById('msg'); const fill=document.getElementById('fill');
   msg.textContent=uiText('Upload läuft… Gerät nicht trennen.','Uploading… Do not disconnect the device.'); fill.style.width='0%';
   try{
@@ -133,7 +137,10 @@ async function go(){
     fill.style.width='100%';
     msg.textContent=uiText('Flash OK — Neustart. In ~5 s Seite neu laden (gleiche IP/Login).','Firmware installed. Restarting and reloading in about 5 s (same IP and sign-in).');
     setTimeout(()=>location.reload(),5000);
-  }catch(e){msg.textContent=uiText('Fehler: ','Error: ')+e.message; fill.style.width='0%';}
+  }catch(e){
+    msg.textContent=uiText('Fehler: ','Error: ')+e.message; fill.style.width='0%';
+    button.disabled=input.disabled=false;
+  }
 }
 async function backup(){
   const m=document.getElementById('bmsg'),sec=document.getElementById('bks').checked;
