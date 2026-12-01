@@ -54,7 +54,10 @@ Selectable like the other designs, but with its own menu navigation and an energ
 
 Power over the last 24 hours: PV, grid import and battery discharge appear as filled areas; household
 consumption and battery charging appear as lines above zero. Only feed-in is below zero in **Balance**
-view; **All positive** also shows it above zero. Energy per day, month, year and total appears below.
+view; **All positive** also shows it above zero. Below, bars show energy per day, month, year and
+total. On a touchscreen, tapping a bar opens a tooltip with the period, series and energy value
+in kWh, usually above the bar. Tapping another bar switches the tooltip; tapping away, scrolling
+or redrawing the chart hides it. With a mouse, hover over the bar to see the same information.
 History data can be downloaded as CSV.
 
 ![History](screenshots/history.jpg)
