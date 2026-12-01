@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Replay out-of-order history responses (requires Playwright and Google Chrome)."""
+"""Test History responses and chart interactions (requires Playwright and Google Chrome)."""
 import argparse
+from math import cos
 from pathlib import Path
 from shutil import which
 from urllib.parse import parse_qs, urlsplit
@@ -105,12 +106,93 @@ def test_history(page, history_html, screenshot):
     print("PASS: a delayed automatic day refresh cannot overwrite Months.")
 
 
+def open_energy_chart(page, history_html):
+    rows = [dict(k=f"2026-10-{day:02d}", pv=round(16.5 + 8 * cos(day * 0.8), 1),
+                 house=round(10 + 3 * cos(day * 1.1), 1), imp=3.7, exp=5.6,
+                 chg=5.1, dis=4.9) for day in range(1, 32)]
+    data = {
+        "/api/status": dict(uiLang="en", uiTheme="mint"),
+        "/api/history/day": dict(valid=False),
+        "/api/history/bars": dict(unit="day", bars=rows, since=20261001),
+    }
+
+    def route_request(route):
+        path = urlsplit(route.request.url).path
+        if path == "/history":
+            route.fulfill(path=history_html)
+        elif path in ("/a.css", "/b.js"):
+            route.fulfill(path=WEB / path[1:])
+        elif path in data:
+            route.fulfill(json=data[path])
+        else:
+            route.abort()
+
+    page.clock.install()
+    page.route("http://127.0.0.1:8765/**", route_request)
+    page.goto("http://127.0.0.1:8765/history")
+    expect(page.locator("#cb rect")).to_have_count(31 * 6)
+    page.clock.fast_forward(200)
+    return f"31.10. · Produced {rows[-1]['pv']:.1f} kWh"
+
+
+def test_energy_hover(page, history_html):
+    value = open_energy_chart(page, history_html)
+    production = page.locator("#cb rect").nth(-6)
+    production.hover()
+    expect(page.locator("#cb rect:hover title")).to_have_text(value)
+    expect(page.locator("#barTip:visible")).to_have_count(0)
+    print(f"PASS: desktop hover retains the native title ({value}).")
+
+
+def test_energy_tap(page, history_html, screenshot):
+    value = open_energy_chart(page, history_html)
+    page.locator(".bars").evaluate("el => el.scrollIntoView({block: 'start'})")
+    rects = page.locator("#cb rect")
+    tip = page.locator("#barTip")
+    rects.nth(-6).tap()
+    if screenshot:
+        page.screenshot(path=screenshot)
+    expect(tip).to_be_visible(timeout=1500)
+    expect(tip).to_have_text(value)
+    bounds = tip.bounding_box()
+    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= page.viewport_size["width"]
+    assert bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= page.viewport_size["height"]
+    print(f"PASS: phone tap shows the full tooltip ({value}).")
+
+    rects.last.tap()
+    expect(tip).to_have_text("31.10. · Battery discharge 4.9 kWh")
+    page.get_by_role("heading", name="Energy", exact=True).tap()
+    expect(tip).to_be_hidden()
+    print("PASS: another bar switches the tooltip and an outside tap dismisses it.")
+
+    rects.nth(-6).tap()
+    expect(tip).to_be_visible()
+    scroller = page.locator("#cbw")
+    scroll_before = scroller.evaluate("el => el.scrollLeft")
+    bar = rects.nth(-30).bounding_box()
+    x, y = bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.dispatchTouchEvent", dict(type="touchStart", touchPoints=[dict(x=x, y=y)]))
+    for offset in range(15, 151, 15):
+        cdp.send("Input.dispatchTouchEvent", dict(type="touchMove", touchPoints=[dict(x=x + offset, y=y)]))
+    cdp.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
+    page.wait_for_function("before => document.querySelector('#cbw').scrollLeft < before", arg=scroll_before)
+    expect(tip).to_be_hidden()
+    print("PASS: swiping from a bar scrolls the chart and leaves no tooltip.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history-html", type=Path, default=WEB / "history.html")
     parser.add_argument("--screenshot", type=Path)
+    parser.add_argument("--tap-screenshot", type=Path)
     args = parser.parse_args()
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=which("google-chrome"), channel="chrome")
+        browser = playwright.chromium.launch(executable_path=which("google-chrome"), channel="chrome",
+                                             ignore_default_args=["--hide-scrollbars"])
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         test_history(page, args.history_html, args.screenshot)
+        desktop = browser.new_page(viewport={"width": 1440, "height": 1000})
+        test_energy_hover(desktop, args.history_html)
+        phone = browser.new_page(viewport={"width": 390, "height": 720}, is_mobile=True, has_touch=True)
+        test_energy_tap(phone, args.history_html, args.tap_screenshot)
