@@ -342,7 +342,8 @@ async function testHit(){
   if(!check())return;
   msg.textContent=T('tRun');
   const s0=await(await fetch('/api/status')).json();
-  await post('/api/config',Object.assign(hitBody(),{demoMode:false,setupComplete:false}));
+  const r=await post('/api/config',Object.assign(hitBody(),{demoMode:false,setupComplete:false})).catch(()=>null);
+  if(!r||!r.ok){msg.innerHTML='<span class="bad">'+T('eSave')+'</span>';return;}
   await fetch('/api/poll',{method:'POST'});
   // die Abfrage läuft im Hintergrund; auf ihr Ergebnis warten (max. ~15 s)
   let s=s0;
