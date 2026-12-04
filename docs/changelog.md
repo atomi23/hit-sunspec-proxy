@@ -2,15 +2,18 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.2
+## Neu in v0.7.3
+- **Weboberfläche bleibt erreichbar:** Hing der Webserver oder der HTTPS-Proxy, lief SunSpec weiter, die Seiten waren aber nicht mehr zu öffnen, bis man das Gerät vom Strom nahm. Ein Selbsttest fragt jetzt alle 30 s Port 80 über 127.0.0.1 ab und startet das Gerät nach rund 2 Minuten ohne Antwort neu. Hängt nur Port 443, leitet Port 80 sofort nicht mehr auf HTTPS um; nach 10 Minuten startet das Gerät ebenfalls neu. Jeder Neustart durch den Selbsttest steht mit Grund im Systemprotokoll.
+
+<details>
+<summary><b>Ältere Versionen</b> (v0.7.2 bis v0.5.6)</summary>
+
+### v0.7.2
 - **Wirkleistungsbegrenzung (APC):** Wird eine aktive Begrenzung wieder ausgeschaltet, schreibt das Gateway das jetzt auch an den Wechselrichter (Register 279/280). Bisher blieb der Wechselrichter begrenzt. Das gilt auch nach einem Neustart und für eine über SunSpec gesetzte Begrenzung.
 - **SunSpec:** Namen von Tasmota-Sensoren mit Umlauten (z. B. „Zähler“) stehen korrekt in den Namensregistern von Model 203. Bisher waren die betroffenen Register verfälscht.
 - **Verlauf:** Die 24-h-Kurve zeigt direkt nach einem Intervallwechsel nicht mehr den Mittelwert des vorigen Intervalls im neuen. Kurve und Balken werden nicht mehr gelesen, während das Gateway die Verlaufsdaten gerade ändert.
 - **Seite „Übersicht“:** Größen in MB folgen der gewählten Sprache (deutsch „4,0 MB“ statt „4.0 MB“).
 - **Seite „Firmware und Reset“:** Die Seitenleiste zeigt dieselben Menüpunkte wie die übrigen Seiten: abgeschaltete Funktionen und „Display“ (auf Boards ohne Display) sind ausgeblendet, der Punkt „Funktionen“ ist da.
-
-<details>
-<summary><b>Ältere Versionen</b> (v0.7.1 bis v0.5.6)</summary>
 
 ### v0.7.1
 - **Bluetooth-LED-Strip per KNX (nur T-Connect-Pro):** Der kleinste Helligkeitswert (DPT 5.001, Rohwert 1) dimmt den Strip auf 1 %, statt ihn auszuschalten. Nur 0 schaltet aus.
