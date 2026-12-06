@@ -157,10 +157,15 @@ void startJob(const Endpoint &ep, bool probe) {
   xTaskNotifyGive(worker);
 }
 
-bool publishReply() {
-  gLive.tasmotaOk = status == Reply::Parsed && parseEnergy(reply.as<JsonVariantConst>());
-  if (gLive.tasmotaOk) gLive.lastTasmotaMs = millis();
-  return gLive.tasmotaOk;
+bool publishReply(bool invalidateOnFail = true) {
+  const bool ok = status == Reply::Parsed && parseEnergy(reply.as<JsonVariantConst>());
+  if (ok) {
+    gLive.tasmotaOk = true;
+    gLive.lastTasmotaMs = millis();
+  } else if (invalidateOnFail) {
+    gLive.tasmotaOk = false;
+  }
+  return ok;
 }
 
 void finishJob() {
@@ -199,7 +204,7 @@ bool takeProbeResult(String &rawOut, String &summaryOut, bool &ok) {
   if (state.load(std::memory_order_acquire) != State::Done || !jobIsProbe) return false;
   rawOut = std::move(raw);
   const bool english = probeEnglish;
-  ok = publishReply();
+  ok = publishReply(false);
   if (status == Reply::HttpError) {
     summaryOut = english ? "HTTP request failed. Check the IP address, network and password."
                          : "HTTP fehlgeschlagen — IP/Netz/Passwort prüfen";
