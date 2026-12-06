@@ -66,6 +66,7 @@ inline unsigned requests = 0;
 inline String lastUrl;
 constexpr uint32_t HTTP_TICK_MS = 10;
 constexpr char METER_JSON[] = R"({"StatusSNS":{"ENERGY":{"Power":-321,"Total":123.25,"Export":67.5,"Meter_Number":1234}}})";
+inline String responseBody = METER_JSON;
 struct HTTPClient {
   unsigned timeout = 0;
   void setConnectTimeout(unsigned ms) { assert(ms == 2000); }
@@ -86,7 +87,7 @@ struct HTTPClient {
     }
     return silentMeter ? -11 : 200;
   }
-  String getString() { return METER_JSON; }
+  String getString() { return responseBody; }
   void end() {}
 };
 """,
@@ -186,11 +187,89 @@ void finishHttp(bool silent, bool disableInFlight = false) {
   task.cv.notify_all();
   waitFor(task, lock, [&] { return task.waiting; });
 }
+
+void runProbeFailedKeepsMeter() {
+  config.tasmotaEnabled = true;
+  config.tasmotaPollMs = 60000;
+  strlcpy(config.tasmotaHost, "198.51.100.1", sizeof(config.tasmotaHost));
+  config.tasmotaPort = 80;
+  config.uiLang = UiLang::En;
+  TasmotaClient::begin(config);
+  WebConfig::probeLock = xSemaphoreCreateMutex();
+  sunspec.prev = gateway.prev = millis() - LOOP_TICK_MS;
+
+  loop();
+  finishHttp(false);
+  loop();
+  assert(requests == 1 && gLive.tasmotaOk);
+  assert(gLive.tasmotaPowerW == -321 && gLive.tasmotaTotalKwh == 123.25 &&
+         gLive.tasmotaExportKwh == 67.5 && gLive.lastTasmotaMs != 0);
+  assert(!strcmp(gLive.tasmotaSensorKey, "ENERGY") && !strcmp(gLive.tasmotaMeterId, "1234"));
+  const uint32_t initialMs = gLive.lastTasmotaMs;
+
+  auto runProbe = [&](const char *host, bool silent, const char *body) {
+    silentMeter = silent;
+    responseBody = body;
+    WebConfig::probeReq = config;
+    strlcpy(WebConfig::probeReq.tasmotaHost, host, sizeof(WebConfig::probeReq.tasmotaHost));
+    WebConfig::probeReq.tasmotaEnabled = true;
+    WebConfig::probeState = WebConfig::ProbeState::Queued;
+    loop();
+    loop();
+    finishHttp(silent);
+    loop();
+  };
+
+  auto assertWorkingMeterUnchanged = [&] {
+    assert(saves == 0 && !strcmp(config.tasmotaHost, "198.51.100.1"));
+    assert(gLive.tasmotaOk);
+    assert(gLive.tasmotaPowerW == -321 && gLive.tasmotaTotalKwh == 123.25 &&
+           gLive.tasmotaExportKwh == 67.5 && gLive.lastTasmotaMs == initialMs);
+    assert(!strcmp(gLive.tasmotaSensorKey, "ENERGY") && !strcmp(gLive.tasmotaMeterId, "1234"));
+  };
+
+  runProbe("198.51.100.42", true, "");
+  assert(WebConfig::probeState == WebConfig::ProbeState::Done);
+  assert(WebConfig::probeResult.find("\"ok\":false") != String::npos);
+  assert(WebConfig::probeResult.find("HTTP request failed") != String::npos);
+  assertWorkingMeterUnchanged();
+
+  runProbe("198.51.100.42", false, "{not json");
+  assert(WebConfig::probeState == WebConfig::ProbeState::Done);
+  assert(WebConfig::probeResult.find("\"ok\":false") != String::npos);
+  assert(WebConfig::probeResult.find("Invalid JSON") != String::npos);
+  assertWorkingMeterUnchanged();
+
+  runProbe("198.51.100.42", false, R"({"StatusSNS":{"Time":"2026-12-06T09:00:00"}})");
+  assert(WebConfig::probeState == WebConfig::ProbeState::Done);
+  assert(WebConfig::probeResult.find("\"ok\":false") != String::npos);
+  assert(WebConfig::probeResult.find("No meter block found") != String::npos);
+  assertWorkingMeterUnchanged();
+
+  runProbe("198.51.100.43", false,
+           R"({"StatusSNS":{"ENERGY":{"Power":456,"Total":200.5,"Export":12.25,"Meter_Number":5678}}})");
+  assert(WebConfig::probeState == WebConfig::ProbeState::Done);
+  assert(WebConfig::probeResult.find("\"ok\":true") != String::npos);
+  assert(WebConfig::probeResult.find("Power 456 W") != String::npos);
+  assert(saves == 1 && config.tasmotaEnabled && !strcmp(config.tasmotaHost, "198.51.100.43"));
+  assert(gLive.tasmotaOk && gLive.tasmotaPowerW == 456 && gLive.tasmotaTotalKwh == 200.5 &&
+         gLive.tasmotaExportKwh == 12.25 && gLive.lastTasmotaMs > initialMs);
+  assert(!strcmp(gLive.tasmotaSensorKey, "ENERGY") && !strcmp(gLive.tasmotaMeterId, "5678"));
+  assert(requests == 5 && sunspec.maxDelay == 0 && gateway.maxDelay == 0);
+  printf("%-12s SunSpec +%4u ms  Gateway +%4u ms  meter kept valid across 3 failed probes, updated on ok probe\n",
+         "probe fail", sunspec.maxDelay, gateway.maxDelay);
+}
 #endif
 
 int main(int argc, char **argv) {
   assert(argc == 2);
   const std::string scenario = argv[1];
+#if ASYNC
+  if (scenario == "probe failed keeps meter") {
+    runProbeFailedKeepsMeter();
+    return 0;
+  }
+#endif
   const bool probe = scenario.find("probe") != std::string::npos;
   const bool disableInFlight = scenario == "disable in-flight silent";
   const bool manual = scenario == "manual silent" || disableInFlight;
@@ -292,6 +371,7 @@ def replay(tree, json_include, tmp, baseline=False):
         subprocess.run([str(exe), scenario], check=True, timeout=10)
     if not baseline:
         subprocess.run([str(exe), "disable in-flight silent"], check=True, timeout=10)
+        subprocess.run([str(exe), "probe failed keeps meter"], check=True, timeout=10)
 
 
 def main():
