@@ -8,6 +8,7 @@ struct WiFiClient {
     bool connected = true;
     std::deque<uint8_t> rx;
     size_t bytesWritten = 0;
+    std::deque<uint8_t> tx;
   };
   std::shared_ptr<Socket> socket;
 
@@ -24,9 +25,10 @@ struct WiFiClient {
     socket->rx.pop_front();
     return b;
   }
-  size_t write(const uint8_t *, size_t n) {
+  size_t write(const uint8_t *buf, size_t n) {
     if (!connected()) return 0;
     socket->bytesWritten += n;
+    socket->tx.insert(socket->tx.end(), buf, buf + n);
     return n;
   }
   size_t readBytes(uint8_t *buf, size_t n) {

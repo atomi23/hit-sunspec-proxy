@@ -135,8 +135,8 @@ void build(uint16_t *regs, size_t n, const LiveData &live, const AppConfig &cfg)
   // Model 123 Immediate Controls (Consolinno LPP/LPC)
   regs[228] = 123; regs[229] = 24;
   regs[232] = 1; // Conn
-  regs[233] = live.wMaxLimPct ? live.wMaxLimPct : 10000; // WMaxLimPct SF-2
-  regs[237] = live.wMaxLimEna ? 1 : 0;                   // WMaxLimPct_Ena
+  regs[233] = live.wMaxLimPct;         // WMaxLimPct SF-2
+  regs[237] = live.wMaxLimEna ? 1 : 0; // WMaxLimPct_Ena
   regs[251] = sfNeg(-2); regs[252] = sfNeg(-3); regs[253] = sfNeg(-2);
 
   // MPPT model 160
