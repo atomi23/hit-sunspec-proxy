@@ -201,9 +201,15 @@ const gridFill=n=>{
 const rows=r=>r.map(([k,v])=>`<tr><td>${k}</td><td class="n">${v}</td></tr>`).join('');
 function run(id,w,forward){const e=$(id);const on=Math.abs(w)>20;e.classList.toggle('on',on);e.classList.toggle('rev',on&&!forward);}
 const chip=(state,label)=>`<span class="chip ${state}"><span class="dot"></span>${label}</span>`;
+let statusReq=0,statusApplied=0;
 async function poll(){await fetch('/api/poll',{method:'POST'});refresh();}
 async function refresh(){
-  const s=await(await fetch('/api/status')).json();
+  const req=++statusReq;
+  const r=await fetch('/api/status');
+  if(!r.ok)return;
+  const s=await r.json();
+  if(req<statusApplied)return;
+  statusApplied=req;
   if(s.setupComplete===false){location.href='/setup';return;}
   applyThemeLang(s);
   document.querySelectorAll('[data-t]').forEach(e=>{const v=T(e.dataset.t);if(typeof v==='string')e.textContent=v;});
