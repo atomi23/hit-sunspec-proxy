@@ -18,8 +18,10 @@
    (see [HTTPS](web-ui.en.md#https)). Alternatively upload your own certificate.
 
 If there is already another SunSpec source, you can compare both:
-`python tools/sunspec_check.py <old-source> --compare <esp-ip>`. Other programs that read the HIT via Modbus
-then use `<esp-ip>:502` (enable the Modbus gateway).
+`python tools/sunspec_check.py <old-source> --compare <esp-ip>`. The comparison reports models present in
+only one source, shifted offsets, differing model lengths including the registers present on one side only,
+and differing static registers; fluctuating live values are ignored.
+Other programs that read the HIT via Modbus then use `<esp-ip>:502` (enable the Modbus gateway).
 
 Pins: [`PINS.md`](../PINS.md)
 
@@ -27,7 +29,7 @@ Pins: [`PINS.md`](../PINS.md)
 
 | Script | Purpose |
 |--------|---------|
-| `tools/sunspec_check.py` | Read the SunSpec chain, compare two devices (register offset) |
+| `tools/sunspec_check.py` | Read the SunSpec chain, compare two devices (offsets, model lengths, static registers) |
 | `tools/parity_check.py` | Check an existing SunSpec map against the ESP's conversion of the same HIT data (read-only) |
 | `tools/make_vlw.py` | Generate display fonts (VLW) from Barlow |
 | `tools/embed_fonts.py` | Embed web fonts (WOFF) |
