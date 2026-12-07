@@ -348,11 +348,17 @@ void enforceAccess(AppConfig &c) {
   else if (c.setupComplete) strlcpy(c.wifiPass, c.webPass, sizeof(c.wifiPass));
 }
 
-bool validateKnxPa(AsyncWebServerRequest *req, JsonVariantConst value) {
-  if (value.isUnbound()) return true;
-  const JsonString pa = value.as<JsonString>();
-  if (pa && pa.size() < sizeof(AppConfig::knxPa) && strlen(pa.c_str()) == pa.size() &&
-      KnxIp::validSourceAddress(pa.c_str())) return true;
+bool validateKnxPa(AsyncWebServerRequest *req, JsonObjectConst o, const AppConfig &c) {
+  const bool enabled = o["knxEnabled"].isNull() ? c.knxEnabled : o["knxEnabled"].as<bool>();
+  if (!enabled) return true;
+  const JsonVariantConst value = o["knxPa"];
+  if (value.isUnbound()) {
+    if (KnxIp::validSourceAddress(c.knxPa)) return true;
+  } else {
+    const JsonString pa = value.as<JsonString>();
+    if (pa && pa.size() < sizeof(c.knxPa) && strlen(pa.c_str()) == pa.size() &&
+        KnxIp::validSourceAddress(pa.c_str())) return true;
+  }
   req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
   return false;
 }
@@ -752,8 +758,9 @@ void begin() {
                 req->send(400, "application/json", "{\"ok\":false,\"error\":\"password\"}");
                 return;
               }
-              if (!validateKnxPa(req, doc["knxPa"])) return;
-              applyJson(doc.as<JsonObjectConst>(), c);
+              const auto settings = doc.as<JsonObjectConst>();
+              if (!validateKnxPa(req, settings, c)) return;
+              applyJson(settings, c);
               c.setupComplete = true;
               enforceAccess(c);
               c.sunspecPort = c.sunspecPort ? c.sunspecPort : 1502;
@@ -1087,9 +1094,10 @@ void begin() {
                 req->send(400, "application/json", "{\"ok\":false,\"error\":\"bad json\"}");
                 return;
               }
-              if (!validateKnxPa(req, doc["knxPa"])) return;
               auto &c = ConfigStore::get();
-              applyJson(doc.as<JsonObjectConst>(), c);
+              const auto settings = doc.as<JsonObjectConst>();
+              if (!validateKnxPa(req, settings, c)) return;
+              applyJson(settings, c);
               // Speichern = Setup erledigt (QR-Screen aus), außer explizit false
               if (doc["setupComplete"].isNull()) c.setupComplete = true;
               enforceAccess(c);

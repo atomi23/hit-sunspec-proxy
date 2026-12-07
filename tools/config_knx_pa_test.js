@@ -91,4 +91,25 @@ test('Invalid KNX source addresses match the group warning and block save', asyn
   assert.equal(posts.length, 1);
   assert.equal(posts[0].knxPa, '001.001.001');
   assert.equal(posts[0].knxCh[0].ga, '32/1/1');
+
+  Object.assign(config, { knxEnabled: false, knxPa: '1.1.300' });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/config#features');
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[name=knxPa]').value === '1.1.300');
+  const feature = page.locator('[data-feat=knxEnabled]');
+  const change = page.locator('[data-feat=mqttEnabled]');
+  await change.check();
+  await Promise.all([page.waitForResponse(res => res.request().method() === 'POST' &&
+    new URL(res.url()).pathname === '/api/config'), save.click()]);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].knxEnabled, false);
+  assert.equal(posts[1].knxPa, '1.1.300');
+  assert.equal(posts[1].mqttEnabled, true);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[name=knxPa]').value === '1.1.300');
+  await feature.check();
+  await save.click();
+  await page.waitForFunction(() => document.getElementById('saved').textContent ===
+    'Ungültige physische KNX-Sendeadresse');
+  assert.equal(posts.length, 2);
 });

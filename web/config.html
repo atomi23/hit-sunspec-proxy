@@ -297,9 +297,10 @@ const knxEsc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
 function gaParse(s){const m=/^\s*(\d{1,2})\/(\d)\/(\d{1,3})\s*$/.exec(String(s||''));if(!m)return -1;
   const a=+m[1],b=+m[2],c=+m[3];return(a>31||b>7||c>255)?-1:(a<<11)|(b<<8)|c;}
 const knxPa=document.querySelector('[name=knxPa]');
+const knxEnabled=document.querySelector('[name=knxEnabled]');
 function knxCheckPa(){
   const m=/^(\d+)\.(\d+)\.(\d+)$/.exec(knxPa.value);
-  const bad=knxPa.value!==''&&(knxPa.value.length>15||!m||+m[1]>15||+m[2]>15||+m[3]>255);
+  const bad=knxEnabled.checked&&knxPa.value!==''&&(knxPa.value.length>15||!m||+m[1]>15||+m[2]>15||+m[3]>255);
   knxPa.classList.toggle('bad-ga',bad);
   knxPa.title=bad?uiText('Ungültig, Format Bereich.Linie.Teilnehmer (0-15.0-15.0-255)','Invalid. Use area.line.device (0-15.0-15.0-255).'):'';
   return !bad;
@@ -494,6 +495,7 @@ function syncFeat(){
   const F=formFeat();
   document.querySelectorAll('[data-feat]').forEach(cb=>{cb.checked=F[FEAT_KEY[cb.dataset.feat]];});
   navFeat(F,HAS_DISPLAY);
+  knxCheckPa();
 }
 document.querySelectorAll('[data-feat]').forEach(cb=>cb.addEventListener('change',()=>{
   const f=document.getElementById('f'),k=cb.dataset.feat;
