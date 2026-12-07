@@ -70,7 +70,11 @@ test('Invalid KNX source addresses match the group warning and block save', asyn
   });
   await save.click();
   const saved = await page.evaluate(() => window.knxSaveDone);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(async () => {
+    window.scrollTo(0, 0);
+    const fields = document.querySelectorAll('[name=knxPa], [data-knx=g]');
+    await Promise.allSettled([...fields].flatMap(el => el.getAnimations().map(a => a.finished)));
+  });
   if (screenshot) await page.screenshot({ path: screenshot });
   assert.equal(await border(pa), await border(ga));
   assert.equal(await pa.getAttribute('class'), 'bad-ga');
