@@ -348,6 +348,14 @@ void enforceAccess(AppConfig &c) {
   else if (c.setupComplete) strlcpy(c.wifiPass, c.webPass, sizeof(c.wifiPass));
 }
 
+bool validateKnxPa(AsyncWebServerRequest *req, JsonVariantConst value) {
+  if (value.isUnbound()) return true;
+  const JsonString pa = value.as<JsonString>();
+  if (pa && strlen(pa.c_str()) == pa.size() && KnxIp::validSourceAddress(pa.c_str())) return true;
+  req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
+  return false;
+}
+
 void applyJson(JsonObjectConst o, AppConfig &c) {
   if (!o["useEthernet"].isNull()) c.useEthernet = o["useEthernet"];
   if (!o["wifiEnabled"].isNull()) c.wifiEnabled = o["wifiEnabled"];
@@ -743,6 +751,7 @@ void begin() {
                 req->send(400, "application/json", "{\"ok\":false,\"error\":\"password\"}");
                 return;
               }
+              if (!validateKnxPa(req, doc["knxPa"])) return;
               applyJson(doc.as<JsonObjectConst>(), c);
               c.setupComplete = true;
               enforceAccess(c);
@@ -1077,6 +1086,7 @@ void begin() {
                 req->send(400, "application/json", "{\"ok\":false,\"error\":\"bad json\"}");
                 return;
               }
+              if (!validateKnxPa(req, doc["knxPa"])) return;
               auto &c = ConfigStore::get();
               applyJson(doc.as<JsonObjectConst>(), c);
               // Speichern = Setup erledigt (QR-Screen aus), außer explizit false

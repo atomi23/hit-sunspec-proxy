@@ -232,7 +232,7 @@ textarea:focus{border-color:var(--acc);outline:none}
 .knx-tbl tr:not(.on):not(.grp) .knx-l{color:var(--dim)}
 .knx-tbl .knx-l small{display:block;font:400 11px ui-monospace,Consolas,monospace;color:var(--dim)}
 .knx-tbl input:not([type=checkbox]),.knx-tbl select{padding:6px 10px;font-size:14px;border-radius:8px}
-.knx-tbl input.bad-ga{border-color:var(--fault)}
+#knx input.bad-ga{border-color:var(--fault)}
 .knx-tbl tr.imp td{animation:knximp 1.6s ease-out}
 @keyframes knximp{from{background:color-mix(in srgb,var(--acc) 30%,var(--plate))}}
 

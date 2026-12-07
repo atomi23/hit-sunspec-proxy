@@ -2,6 +2,7 @@
 #include "AppConfig.h"
 
 namespace KnxIp {
+  bool validSourceAddress(const char *s);
   void begin(const AppConfig &cfg);
   void applyConfig(const AppConfig &cfg);
   void loop();
