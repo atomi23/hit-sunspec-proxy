@@ -78,17 +78,17 @@ test('Invalid KNX source addresses match the group warning and block save', asyn
   assert.equal(await page.locator('#saved').textContent(), 'Ungültige physische KNX-Sendeadresse');
   assert.equal(posts.length, 0);
 
-  for (const invalid of ['1.1.1x', '1.1.240.5', ' 1.1.1', '16.1.1', '1.16.1']) {
+  for (const invalid of ['1.1.1x', '1.1.240.5', ' 1.1.1', '16.1.1', '1.16.1', '000015.00015.255']) {
     await pa.fill(invalid);
     assert.equal(await pa.getAttribute('class'), 'bad-ga', invalid);
   }
-  for (const valid of ['', '0.0.0', '15.15.255', '01.01.001']) {
+  for (const valid of ['', '0.0.0', '15.15.255', '01.01.001', '00015.00015.255', '001.001.001']) {
     await pa.fill(valid);
     assert.notEqual(await pa.getAttribute('class'), 'bad-ga', valid);
   }
   await save.click();
   assert.equal(await page.evaluate(() => window.knxSaveDone), true);
   assert.equal(posts.length, 1);
-  assert.equal(posts[0].knxPa, '01.01.001');
+  assert.equal(posts[0].knxPa, '001.001.001');
   assert.equal(posts[0].knxCh[0].ga, '32/1/1');
 });

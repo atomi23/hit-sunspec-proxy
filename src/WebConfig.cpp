@@ -351,7 +351,8 @@ void enforceAccess(AppConfig &c) {
 bool validateKnxPa(AsyncWebServerRequest *req, JsonVariantConst value) {
   if (value.isUnbound()) return true;
   const JsonString pa = value.as<JsonString>();
-  if (pa && strlen(pa.c_str()) == pa.size() && KnxIp::validSourceAddress(pa.c_str())) return true;
+  if (pa && pa.size() < sizeof(AppConfig::knxPa) && strlen(pa.c_str()) == pa.size() &&
+      KnxIp::validSourceAddress(pa.c_str())) return true;
   req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
   return false;
 }

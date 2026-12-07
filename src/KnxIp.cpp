@@ -43,11 +43,19 @@ bool parsePa(const char *s, uint16_t &out) {
     out = 0xFFFE;
     return true;
   }
-  if (s[strspn(s, "0123456789.")]) return false;
-  int a, b, c, end = 0;
-  if (sscanf(s, "%2d.%2d.%3d%n", &a, &b, &c, &end) != 3 || !end || s[end]) return false;
-  if (a > 15 || b > 15 || c > 255) return false;
-  out = uint16_t((a << 12) | (b << 8) | c);
+  uint16_t pa = 0;
+  for (const int max : {15, 15, 255}) {
+    if (*s < '0' || *s > '9') return false;
+    int part = 0;
+    do {
+      part = part * 10 + (*s++ - '0');
+      if (part > max) return false;
+    } while (*s >= '0' && *s <= '9');
+    pa = uint16_t((pa << (max == 255 ? 8 : 4)) | part);
+    if (max != 255 && *s++ != '.') return false;
+  }
+  if (*s) return false;
+  out = pa;
   return true;
 }
 
