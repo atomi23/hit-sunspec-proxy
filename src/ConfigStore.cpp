@@ -1,4 +1,5 @@
 #include "AppConfig.h"
+#include "KnxIp.h"
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <esp_system.h>
@@ -460,6 +461,25 @@ bool importBackup(const char *json, String &err) {
   if (s.isNull() || !s["ok"].is<JsonObjectConst>()) {
     err = en ? "The backup contains no settings." : "Die Sicherung enthält keine Einstellungen.";
     return false;
+  }
+  const JsonVariantConst knxEnabled = s["knxena"];
+  const JsonVariantConst knxPa = s["knxpa"];
+  const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
+      ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
+  if (!knxPa.isUnbound() || (!knxEnabled.isUnbound() && enableKnx)) {
+    const JsonString pa = knxPa.isUnbound() ? JsonString(cfg.knxPa) : knxPa["v"].as<JsonString>();
+    const bool valid = (knxPa.isUnbound() || entryType(knxPa["t"] | "") == EntryType::Str) &&
+        KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), cfg.knxPa, true);
+    if (!valid) {
+      if (enableKnx) {
+        err = en ? "Invalid physical KNX source address in settings (knxpa)."
+                 : "Ungültige physische KNX-Sendeadresse in den Einstellungen (knxpa).";
+        return false;
+      }
+      JsonObject entry = d["settings"]["knxpa"].to<JsonObject>();
+      entry["t"] = "str";
+      entry["v"] = "";
+    }
   }
   // erst alles prüfen, damit eine kaputte Datei nichts halb überschreibt
   size_t entries = 0, strBytes = 0;

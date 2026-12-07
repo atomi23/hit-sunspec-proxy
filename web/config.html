@@ -296,6 +296,17 @@ function knxLabel(m){return uiText(m.label,m.labelEn||m.label);}
 const knxEsc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
 function gaParse(s){const m=/^\s*(\d{1,2})\/(\d)\/(\d{1,3})\s*$/.exec(String(s||''));if(!m)return -1;
   const a=+m[1],b=+m[2],c=+m[3];return(a>31||b>7||c>255)?-1:(a<<11)|(b<<8)|c;}
+const knxPa=document.querySelector('[name=knxPa]');
+const knxEnabled=document.querySelector('[name=knxEnabled]');
+let savedKnxPa=knxPa.value;
+function knxCheckPa(){
+  const m=/^(\d+)\.(\d+)\.(\d+)$/.exec(knxPa.value);
+  const bad=(knxEnabled.checked||knxPa.value!==savedKnxPa)&&knxPa.value!==''&&
+    (knxPa.value.length>15||!m||+m[1]>15||+m[2]>15||+m[3]>255);
+  knxPa.classList.toggle('bad-ga',bad);
+  knxPa.title=bad?uiText('Ungültig, Format Bereich.Linie.Teilnehmer (0-15.0-15.0-255)','Invalid. Use area.line.device (0-15.0-15.0-255).'):'';
+  return !bad;
+}
 const gaStr=n=>`${n>>11}/${(n>>8)&7}/${n&255}`;
 function knxEl(k,i){return document.querySelector(`#knxBody [data-knx=${k}][data-i="${i}"]`);}
 function renderKnx(meta,ch){
@@ -320,6 +331,7 @@ function renderKnx(meta,ch){
 }
 // Markiert ungültige, fehlende und doppelte Adressen und zählt aktive Zeilen je Gruppe.
 function knxCheck(){
+  knxCheckPa();
   const rows=[...document.querySelectorAll('#knxBody tr[data-row]')];
   const seen={};
   rows.forEach(r=>{const n=gaParse(r.querySelector('[data-knx=g]').value);
@@ -340,6 +352,7 @@ function knxCheck(){
     gr.querySelector('span').textContent=uiText(`${on} von ${all} aktiv`,`${on} of ${all} enabled`);
   });
 }
+knxPa.addEventListener('input',knxCheck);
 {const kb=document.getElementById('knxBody');
  if(kb)['input','change'].forEach(ev=>kb.addEventListener(ev,e=>{const t=e.target;
    // erste gültige Adresse in einer leeren Zeile setzt den Haken einmalig mit
@@ -484,6 +497,7 @@ function syncFeat(){
   const F=formFeat();
   document.querySelectorAll('[data-feat]').forEach(cb=>{cb.checked=F[FEAT_KEY[cb.dataset.feat]];});
   navFeat(F,HAS_DISPLAY);
+  knxCheckPa();
 }
 document.querySelectorAll('[data-feat]').forEach(cb=>cb.addEventListener('change',()=>{
   const f=document.getElementById('f'),k=cb.dataset.feat;
@@ -561,6 +575,7 @@ async function load(){
   const [c,meta]=await Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/knx/meta').then(r=>r.json())]);
   const f=document.getElementById('f');
   for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  savedKnxPa=knxPa.value;
   document.querySelectorAll('.has-code').forEach(e=>e.classList.toggle('hide',!!c.ownPassOnly));
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
   renderDisplayWeek(c.displayWeek||[]);
@@ -631,6 +646,12 @@ async function tlsSelf(){
   if(r&&r.ok){tlsMsg(uiText('Wird erzeugt, HTTPS startet neu…',"Generating certificate. Restarting HTTPS…"),true);setTimeout(()=>location.reload(),5000);}else tlsMsg(uiText('Fehler',"Error"),false);
 }
 async function save(){const f=document.getElementById('f');const body={};
+const m=document.getElementById('saved');
+if(!knxCheckPa()){
+  m.textContent=uiText('Ungültige physische KNX-Sendeadresse','Invalid physical KNX source address');
+  m.style.color='var(--fault)';
+  return false;
+}
 if(scheduleToggle.checked){
   for(const row of document.querySelectorAll('#displayDays tr')){
     const [day,start,end]=row.querySelectorAll('input');
@@ -640,7 +661,6 @@ if(scheduleToggle.checked){
 [...f.elements].forEach(el=>{if(!el.name||el.dataset.knx)return;if(el.type==='checkbox')body[el.name]=el.checked;else if(el.type==='number')body[el.name]=Number(el.value);else body[el.name]=el.value;});
 body.knxCh=collectKnx();
 body.displayWeek=collectDisplayWeek();
-const m=document.getElementById('saved');
 let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
 m.textContent=ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");m.style.color=ok?'var(--acc)':'var(--fault)';
 if(ok){setTimeout(()=>m.textContent='',2500);load();}
