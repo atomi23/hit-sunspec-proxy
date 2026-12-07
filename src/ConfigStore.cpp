@@ -462,6 +462,25 @@ bool importBackup(const char *json, String &err) {
     err = en ? "The backup contains no settings." : "Die Sicherung enthält keine Einstellungen.";
     return false;
   }
+  const JsonVariantConst knxEnabled = s["knxena"];
+  const JsonVariantConst knxPa = s["knxpa"];
+  const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
+      ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
+  if (!knxPa.isUnbound() || (!knxEnabled.isUnbound() && enableKnx)) {
+    const JsonString pa = knxPa.isUnbound() ? JsonString(cfg.knxPa) : knxPa["v"].as<JsonString>();
+    const bool valid = (knxPa.isUnbound() || entryType(knxPa["t"] | "") == EntryType::Str) &&
+        KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), cfg.knxPa, true);
+    if (!valid) {
+      if (enableKnx) {
+        err = en ? "Invalid physical KNX source address in settings (knxpa)."
+                 : "Ungültige physische KNX-Sendeadresse in den Einstellungen (knxpa).";
+        return false;
+      }
+      JsonObject entry = d["settings"]["knxpa"].to<JsonObject>();
+      entry["t"] = "str";
+      entry["v"] = "";
+    }
+  }
   // erst alles prüfen, damit eine kaputte Datei nichts halb überschreibt
   size_t entries = 0, strBytes = 0;
   for (JsonPairConst kv : s) {
@@ -479,19 +498,6 @@ bool importBackup(const char *json, String &err) {
   if (entries > BACKUP_MAX_ENTRIES || strBytes > BACKUP_MAX_STR_TOTAL) {
     err = en ? "The backup is too large." : "Die Sicherung ist zu groß.";
     return false;
-  }
-  const JsonVariantConst knxEnabled = s["knxena"];
-  const JsonVariantConst knxPa = s["knxpa"];
-  if (!knxEnabled.isUnbound() || !knxPa.isUnbound()) {
-    const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
-        ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
-    const JsonString pa = knxPa.isUnbound() ? JsonString(cfg.knxPa) : knxPa["v"].as<JsonString>();
-    if ((!knxPa.isUnbound() && entryType(knxPa["t"] | "") != EntryType::Str) ||
-        !KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), cfg.knxPa, enableKnx)) {
-      err = en ? "Invalid physical KNX source address in settings (knxpa)."
-               : "Ungültige physische KNX-Sendeadresse in den Einstellungen (knxpa).";
-      return false;
-    }
   }
   for (JsonPairConst kv : s) {
     const char *k = kv.key().c_str();
