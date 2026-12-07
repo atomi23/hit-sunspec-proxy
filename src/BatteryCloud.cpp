@@ -86,11 +86,13 @@ void step(const AppConfig &cfg) {
       BatteryData::updateCloud(work);
       if (failing) EventLog::add('I', "BAT", ConfigStore::uiText("Akku-Cloud liefert wieder Daten", "Battery cloud is reporting data again"));
       failing = false;
+      backoff = 1;
       nextPoll = (millis() + intervalMs(cfg)) | 1;
       break;
     case CloudResult::DataMore:
       BatteryData::updateCloud(work);
       failing = false;
+      backoff = 1;
       nextPoll = (millis() + SETUP_GAP_MS) | 1;
       break;
     case CloudResult::Busy:
