@@ -353,11 +353,10 @@ bool validateKnxPa(AsyncWebServerRequest *req, JsonObjectConst o, const AppConfi
   if (!enabled) return true;
   const JsonVariantConst value = o["knxPa"];
   if (value.isUnbound()) {
-    if (KnxIp::validSourceAddress(c.knxPa)) return true;
+    if (KnxIp::validSourceAddress(c.knxPa, strlen(c.knxPa))) return true;
   } else {
     const JsonString pa = value.as<JsonString>();
-    if (pa && pa.size() < sizeof(c.knxPa) && strlen(pa.c_str()) == pa.size() &&
-        KnxIp::validSourceAddress(pa.c_str())) return true;
+    if (KnxIp::validSourceAddress(pa.c_str(), pa.size())) return true;
   }
   req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
   return false;

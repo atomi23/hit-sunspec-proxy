@@ -340,9 +340,9 @@ void publish() {
 
 namespace KnxIp {
 
-bool validSourceAddress(const char *s) {
+bool validSourceAddress(const char *s, size_t len) {
   uint16_t pa;
-  return parsePa(s, pa);
+  return s && len < sizeof(AppConfig::knxPa) && strlen(s) == len && parsePa(s, pa);
 }
 
 void begin(const AppConfig &cfg) {

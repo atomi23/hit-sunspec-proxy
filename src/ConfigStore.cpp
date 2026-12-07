@@ -1,4 +1,5 @@
 #include "AppConfig.h"
+#include "KnxIp.h"
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <esp_system.h>
@@ -478,6 +479,19 @@ bool importBackup(const char *json, String &err) {
   if (entries > BACKUP_MAX_ENTRIES || strBytes > BACKUP_MAX_STR_TOTAL) {
     err = en ? "The backup is too large." : "Die Sicherung ist zu groß.";
     return false;
+  }
+  const JsonVariantConst knxEnabled = s["knxena"];
+  const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
+      ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
+  if (enableKnx) {
+    const JsonVariantConst knxPa = s["knxpa"];
+    const JsonString pa = knxPa.isUnbound() ? JsonString(cfg.knxPa) : knxPa["v"].as<JsonString>();
+    if ((!knxPa.isUnbound() && entryType(knxPa["t"] | "") != EntryType::Str) ||
+        !KnxIp::validSourceAddress(pa.c_str(), pa.size())) {
+      err = en ? "Invalid physical KNX source address in settings (knxpa)."
+               : "Ungültige physische KNX-Sendeadresse in den Einstellungen (knxpa).";
+      return false;
+    }
   }
   for (JsonPairConst kv : s) {
     const char *k = kv.key().c_str();

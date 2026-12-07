@@ -45,6 +45,13 @@ int main() {
       ++failures;
     }
   }
+  if (!KnxIp::validSourceAddress("001.001.001", 11) ||
+      KnxIp::validSourceAddress("1.1.1\0tail", 10) ||
+      KnxIp::validSourceAddress("000015.00015.255", 16) ||
+      KnxIp::validSourceAddress("1.1.240.5", 9)) {
+    puts("Invalid persisted KNX source address validation result");
+    ++failures;
+  }
   if (failures) return 1;
   puts("KNX PA parser and telegram source: all cases passed");
 }
