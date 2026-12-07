@@ -116,4 +116,12 @@ test('Invalid KNX source addresses match the group warning and block save', asyn
   await page.waitForFunction(() => document.getElementById('saved').textContent ===
     'Ungültige physische KNX-Sendeadresse');
   assert.equal(posts.length, 2);
+
+  await feature.uncheck();
+  await page.evaluate(() => { location.hash = 'knx'; });
+  await pa.fill('000015.00015.2550');
+  await save.click();
+  assert.equal(await page.locator('#saved').textContent(), 'Ungültige physische KNX-Sendeadresse');
+  assert.equal(await pa.getAttribute('class'), 'bad-ga');
+  assert.equal(posts.length, 2);
 });

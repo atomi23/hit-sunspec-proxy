@@ -481,13 +481,13 @@ bool importBackup(const char *json, String &err) {
     return false;
   }
   const JsonVariantConst knxEnabled = s["knxena"];
-  const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
-      ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
-  if (enableKnx) {
-    const JsonVariantConst knxPa = s["knxpa"];
+  const JsonVariantConst knxPa = s["knxpa"];
+  if (!knxEnabled.isUnbound() || !knxPa.isUnbound()) {
+    const bool enableKnx = entryType(knxEnabled["t"] | "") == EntryType::U8
+        ? knxEnabled["v"].as<uint8_t>() != 0 : cfg.knxEnabled;
     const JsonString pa = knxPa.isUnbound() ? JsonString(cfg.knxPa) : knxPa["v"].as<JsonString>();
     if ((!knxPa.isUnbound() && entryType(knxPa["t"] | "") != EntryType::Str) ||
-        !KnxIp::validSourceAddress(pa.c_str(), pa.size())) {
+        !KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), cfg.knxPa, enableKnx)) {
       err = en ? "Invalid physical KNX source address in settings (knxpa)."
                : "Ungültige physische KNX-Sendeadresse in den Einstellungen (knxpa).";
       return false;

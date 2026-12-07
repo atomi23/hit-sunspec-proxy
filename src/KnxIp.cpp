@@ -340,9 +340,10 @@ void publish() {
 
 namespace KnxIp {
 
-bool validSourceAddress(const char *s, size_t len) {
+bool sourceAddressUpdateAllowed(const char *s, size_t len, const char *stored, bool enabled) {
+  if (!s || len >= sizeof(AppConfig::knxPa) || strlen(s) != len) return false;
   uint16_t pa;
-  return s && len < sizeof(AppConfig::knxPa) && strlen(s) == len && parsePa(s, pa);
+  return (!enabled && strcmp(s, stored) == 0) || parsePa(s, pa);
 }
 
 void begin(const AppConfig &cfg) {

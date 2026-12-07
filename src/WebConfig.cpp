@@ -349,15 +349,12 @@ void enforceAccess(AppConfig &c) {
 }
 
 bool validateKnxPa(AsyncWebServerRequest *req, JsonObjectConst o, const AppConfig &c) {
-  const bool enabled = o["knxEnabled"].isNull() ? c.knxEnabled : o["knxEnabled"].as<bool>();
-  if (!enabled) return true;
+  const JsonVariantConst enable = o["knxEnabled"];
   const JsonVariantConst value = o["knxPa"];
-  if (value.isUnbound()) {
-    if (KnxIp::validSourceAddress(c.knxPa, strlen(c.knxPa))) return true;
-  } else {
-    const JsonString pa = value.as<JsonString>();
-    if (KnxIp::validSourceAddress(pa.c_str(), pa.size())) return true;
-  }
+  if (enable.isUnbound() && value.isUnbound()) return true;
+  const bool enabled = enable.isNull() ? c.knxEnabled : enable.as<bool>();
+  const JsonString pa = value.isUnbound() ? JsonString(c.knxPa) : value.as<JsonString>();
+  if (KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), c.knxPa, enabled)) return true;
   req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
   return false;
 }
