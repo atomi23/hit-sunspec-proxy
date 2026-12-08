@@ -12,7 +12,7 @@ namespace HoyCloud {
 
   // Zugangsdaten prüfen, ohne sie zu speichern (Einrichtungsassistent). Läuft in der Abruf-Task.
   enum class Test : uint8_t { None = 0, Hoymiles = 1, Battery = 2 };
-  void startTest(Test kind, const AppConfig &cfg);
-  // 0 = kein Test, 1 = läuft, 2 = ok, 3 = fehlgeschlagen; msg ist der Text für die Oberfläche, station die gefundene Anlage
-  uint8_t testState(String &msg, String &station);
+  uint32_t startTest(Test kind, const AppConfig &cfg); // Test-ID, 0 = nicht angenommen
+  // 0 = ID unbekannt, 1 = ausstehend, 2 = ok, 3 = fehlgeschlagen
+  uint8_t testState(uint32_t id, String &msg, String &station);
 }

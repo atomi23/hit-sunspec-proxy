@@ -1250,14 +1250,31 @@ void begin() {
               t = ConfigStore::get();
               applyJson(in.as<JsonObjectConst>(), t);
               const bool bat = !strcmp(in["kind"] | "", "akku");
-              HoyCloud::startTest(bat ? HoyCloud::Test::Battery : HoyCloud::Test::Hoymiles, t);
-              req->send(200, "application/json", "{\"ok\":true,\"pending\":true}");
+              const uint32_t id = HoyCloud::startTest(bat ? HoyCloud::Test::Battery : HoyCloud::Test::Hoymiles, t);
+              if (!id) {
+                req->send(409, "application/json", "{\"ok\":false}");
+                return;
+              }
+              JsonDocument out;
+              out["ok"] = true;
+              out["pending"] = true;
+              out["id"] = id;
+              String s; serializeJson(out, s);
+              req->send(200, "application/json", s);
             });
 
   server.on("/api/cloud/test/result", HTTP_GET, [](AsyncWebServerRequest *req) {
     if (!requireAuth(req)) return;
+    const String param = req->hasParam("id") ? req->getParam("id")->value() : String();
+    const auto id = param.length() && param.length() <= 10 &&
+                    strspn(param.c_str(), "0123456789") == param.length()
+                    ? strtoull(param.c_str(), nullptr, 10) : 0;
     String msg, station;
-    const uint8_t st = HoyCloud::testState(msg, station);
+    const uint8_t st = id <= UINT32_MAX ? HoyCloud::testState(id, msg, station) : 0;
+    if (!st) {
+      req->send(404, "application/json", "{\"ok\":false}");
+      return;
+    }
     JsonDocument out;
     out["pending"] = st == 1;
     out["ok"] = st == 2;

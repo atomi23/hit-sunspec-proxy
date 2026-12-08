@@ -28,6 +28,7 @@ struct String : std::string {
   using std::string::operator=;
   String(const std::string &s) : std::string(s) {}
   String(std::string &&s) : std::string(std::move(s)) {}
+  String substring(size_t from, size_t to) const { return substr(from, to - from); }
   String(double value, unsigned char decimals) {
     const int len = snprintf(nullptr, 0, "%.*f", decimals, value);
     if (len < 0) return;
