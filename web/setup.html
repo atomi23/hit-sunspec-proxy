@@ -115,7 +115,7 @@
 <label data-t="cloudUser"></label><input id="cloudUser" autocapitalize="off"/>
 <label data-t="cloudPass"></label><input id="cloudPass" type="password"/>
 <div class="pro"><label data-t="cloudSid"></label><input id="cloudStationId"/></div>
-<div class="row" style="margin-top:14px"><button class="sec" type="button" onclick="cloudTest('hoymiles')" data-t="testLogin"></button></div>
+<div class="row" style="margin-top:14px"><button class="sec" type="button" id="test_hoymiles" onclick="cloudTest('hoymiles')" data-t="testLogin"></button></div>
 <p class="hint" id="msg_hoymiles"></p></div>
 
 <div id="x_dyness"><b class="sec-t">Dyness-Cloud</b>
@@ -123,7 +123,7 @@
 <label>App-ID</label><input id="batCloudAppId" autocapitalize="off"/>
 <label>Secret</label><input id="batCloudSecret" type="password"/>
 <div class="pro"><label data-t="dynSn"></label><input id="batCloudSn"/></div>
-<div class="row" style="margin-top:14px"><button class="sec" type="button" onclick="cloudTest('akku')" data-t="testLogin"></button></div>
+<div class="row" style="margin-top:14px"><button class="sec" type="button" id="test_akku" onclick="cloudTest('akku')" data-t="testLogin"></button></div>
 <p class="hint" id="msg_akku"></p></div>
 
 <div id="x_tasmota"><b class="sec-t" data-t="tasH"></b>
@@ -208,6 +208,7 @@ de:{brand:'Einrichtung',title:'Einrichtung',sub:'Ein paar Fragen, dann läuft de
  knxP:'Die Gruppenadressen ordnest du nach der Einrichtung unter Einstellungen, KNX zu. Dort lassen sie sich auch aus ETS importieren.',knxPa:'Physikalische Adresse',
  ssPortL:'SunSpec-Port',ssUnitL:'SunSpec Unit-ID',gwPortL:'Port des Modbus-Gateways',
  testLogin:'Zugang testen',cRun:'Prüfe den Zugang …',cOk:'Zugang funktioniert',cBad:'Zugang funktioniert nicht',cTime:'Keine Antwort vom Gerät.',
+ cBusy:'Ein Zugangstest läuft bereits. Versuche es gleich erneut.',cStart:'Der Zugangstest konnte nicht gestartet werden.',cGone:'Das Testergebnis ist nicht mehr verfügbar. Teste den Zugang erneut.',
  eMqtt:'Bitte die Adresse des MQTT-Servers eintragen.',eCloud:'Bitte Benutzer und Passwort der Hoymiles-Cloud eintragen.',eDyn:'Bitte App-ID und Secret eintragen.',eTas:'Bitte die Adresse des Lesekopfs eintragen.',
  hemsH:'Consolinno anbinden',hemsP:'Wähle in der Consolinno-App „Fronius Hybrid (SunSpec)“ oder „SunSpec Generic“ und trag diese Adresse ein:',
  hemsPort:'Port',hemsNote:'Die automatische Suche von Consolinno findet den Proxy nicht, sie sucht auf Port 502. Den Wechselrichter selbst nicht zusätzlich in Consolinno eintragen.',
@@ -251,6 +252,7 @@ en:{brand:'Setup',title:'Setup',sub:'A few questions, then the proxy runs. Every
  knxP:'You assign the group addresses after setup under Settings, KNX. They can also be imported from ETS there.',knxPa:'Physical address',
  ssPortL:'SunSpec port',ssUnitL:'SunSpec unit ID',gwPortL:'Modbus gateway port',
  testLogin:'Test access',cRun:'Checking access …',cOk:'Access works',cBad:'Access does not work',cTime:'No answer from the device.',
+ cBusy:'An access test is already running. Try again in a moment.',cStart:'Could not start the access test.',cGone:'The test result is no longer available. Test access again.',
  eMqtt:'Please enter the address of the MQTT server.',eCloud:'Please enter user and password for the Hoymiles cloud.',eDyn:'Please enter app ID and secret.',eTas:'Please enter the address of the reader.',
  hemsH:'Connect Consolinno',hemsP:'In the Consolinno app choose “Fronius Hybrid (SunSpec)” or “SunSpec Generic” and enter this address:',
  hemsPort:'Port',hemsNote:'Consolinno’s automatic search does not find the proxy because it searches on port 502. Do not add the inverter itself to Consolinno as well.',
@@ -351,16 +353,34 @@ async function testHit(){
   msg.innerHTML=s.hitOk?'<span class="ok">'+T('tOk',s.pvW,s.soc)+'</span>':'<span class="bad">'+T('tBad')+'</span>';
 }
 async function cloudTest(kind){
+  const hoy=$('test_hoymiles'),dyn=$('test_akku');
+  if(hoy.disabled||dyn.disabled)return;
   const msg=$('msg_'+kind),esc=s=>String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const error=k=>{msg.innerHTML='<span class="bad">'+T(k)+'</span>';};
   const b=kind==='akku'?{kind,batCloud:1,batCloudAppId:val('batCloudAppId'),batCloudSecret:$('batCloudSecret').value,batCloudSn:val('batCloudSn')}
     :{kind,cloudUser:val('cloudUser'),cloudPass:$('cloudPass').value,cloudStationId:MODE==='pro'?val('cloudStationId'):''};
+  hoy.disabled=dyn.disabled=true;
   msg.textContent=T('cRun');
-  await post('/api/cloud/test',Object.assign(b,{uiLang:LANG}));
-  let r={pending:true};
-  for(let i=0;i<90&&r.pending;i++){await sleep(500);r=await fetch('/api/cloud/test/result').then(x=>x.json()).catch(()=>({pending:true}));}
-  if(r.pending){msg.innerHTML='<span class="bad">'+T('cTime')+'</span>';return;}
-  if(r.ok&&r.station)$('cloudStationId').value=r.station;
-  msg.innerHTML=r.ok?'<span class="ok">'+T('cOk')+'</span> ('+esc(r.msg)+')':'<span class="bad">'+T('cBad')+'</span> ('+esc(r.msg)+')';
+  try{
+    const started=await post('/api/cloud/test',Object.assign(b,{uiLang:LANG})).catch(()=>null);
+    if(!started||!started.ok){error(started?.status===409?'cBusy':'cStart');return;}
+    const ack=await started.json().catch(()=>null);
+    if(!ack?.ok||!Number.isInteger(ack.id)||ack.id<=0){error('cStart');return;}
+    for(let i=0;i<90;i++){
+      await sleep(500);
+      const response=await fetch('/api/cloud/test/result?id='+ack.id,{cache:'no-store'}).catch(()=>null);
+      if(response?.status===404){error('cGone');return;}
+      if(!response?.ok)continue;
+      const r=await response.json().catch(()=>null);
+      if(r?.pending!==false)continue;
+      if(kind==='hoymiles'&&r.ok&&r.station)$('cloudStationId').value=r.station;
+      msg.innerHTML=r.ok?'<span class="ok">'+T('cOk')+'</span> ('+esc(r.msg)+')':'<span class="bad">'+T('cBad')+'</span> ('+esc(r.msg)+')';
+      return;
+    }
+    error('cTime');
+  }finally{
+    hoy.disabled=dyn.disabled=false;
+  }
 }
 async function finish(){
   const fin=$('finMsg'),pro=MODE==='pro',num=id=>Number(val(id))||undefined;
