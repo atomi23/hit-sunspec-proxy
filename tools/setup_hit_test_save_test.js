@@ -1,4 +1,4 @@
-// With Playwright and Chromium installed: node tools/setup_hit_test_save_test.js [setup.html] [screenshot.png]
+// With Playwright and Chromium installed: node tools/setup_hit_test_save_test.js [setup.html] [save.png] [timeout.png]
 // Set CHROME_BIN to use a system Chrome instead of Playwright's Chromium.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -9,20 +9,24 @@ const { test } = require('node:test');
 const { chromium } = require('playwright');
 
 const web = join(__dirname, '../web');
-const [html = join(web, 'setup.html'), screenshot] = process.argv.slice(2);
+const [html = join(web, 'setup.html'), screenshot, timeoutScreenshot] = process.argv.slice(2);
 const assets = {
   '/setup': ['text/html; charset=utf-8', readFileSync(html)],
   '/a.css': ['text/css', readFileSync(join(web, 'a.css'))],
 };
 const oldIp = '192.168.1.23', newIp = '192.168.1.24';
 
-for (const { failure, lang, next, run, error, success } of [
+for (const { failure, lang = 'en', next = 'Next', run = 'Test connection', error, success, pollResult } of [
   { failure: 'HTTP 500', lang: 'en', next: 'Next', run: 'Test connection',
     error: 'Saving failed.', success: 'Inverter responds: 2345 W solar, charge 56 %' },
   { failure: 'network disconnect', lang: 'de', next: 'Weiter', run: 'Verbindung testen',
     error: 'Speichern fehlgeschlagen.', success: 'Wechselrichter antwortet: 2345 W PV, Ladestand 56 %' },
+  { pollResult: 'timeout', error: 'Timed out waiting for the poll to finish. Try again.' },
+  { pollResult: 'completed failure', error: 'No response. Check the IP address and the network.' },
+  { pollResult: 'rejected request', error: 'Could not start the poll.' },
 ]) {
-  test(`setup connection test stops on ${failure} and can retry`, async t => {
+  const name = failure ? `stops on ${failure} and can retry` : `reports ${pollResult} without stale HIT data`;
+  test(`setup connection test ${name}`, async t => {
     const config = { hitHost: oldIp, gatewayEnabled: true, setupComplete: false, uiLang: lang };
     const status = {
       board: 'WT32-ETH01', hasDisplay: false, ethOk: true,
@@ -30,6 +34,8 @@ for (const { failure, lang, next, run, error, success } of [
     };
     const requests = [];
     let rejectSave = true;
+    let pollStatusReads = 0;
+    let pollRequested = false;
     const server = createServer(async (req, res) => {
       const json = (data, code = 200) => {
         res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -37,7 +43,9 @@ for (const { failure, lang, next, run, error, success } of [
       };
       switch (`${req.method} ${req.url}`) {
         case 'GET /api/config': return json(config);
-        case 'GET /api/status': return json(status);
+        case 'GET /api/status':
+          if (pollRequested) pollStatusReads++;
+          return json(status);
         case 'POST /api/config': {
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
@@ -53,8 +61,13 @@ for (const { failure, lang, next, run, error, success } of [
         }
         case 'POST /api/poll':
           requests.push(`POST /api/poll (${config.hitHost})`);
-          status.hitPollsDone++;
-          status.pvW = config.hitHost === newIp ? 2345 : 1234;
+          pollRequested = true;
+          if (pollResult !== 'timeout') {
+            status.hitPollsDone++;
+            status.pvW = config.hitHost === newIp ? 2345 : 1234;
+          }
+          if (pollResult === 'completed failure') status.hitOk = false;
+          if (pollResult === 'rejected request') return json({ ok: false }, 503);
           return json({ ok: true });
         default: {
           const asset = req.method === 'GET' && assets[req.url];
@@ -100,6 +113,19 @@ for (const { failure, lang, next, run, error, success } of [
       await button.click();
       return page.evaluate(() => window.hitTestDone);
     };
+    if (pollResult) {
+      assert.equal(await clickTest(), null);
+      if (pollResult === 'timeout' && timeoutScreenshot) await page.screenshot({ path: timeoutScreenshot });
+      t.diagnostic([...requests, `Status reads after poll request: ${pollStatusReads}`, `Wizard: ${await msg.textContent()}`].join(' | '));
+      assert.deepEqual(requests, [`POST /api/config (${newIp}) → HTTP 200`, `POST /api/poll (${newIp})`]);
+      assert.equal(await ip.inputValue(), newIp);
+      assert.equal(await msg.textContent(), error);
+      assert.equal(await msg.locator('.bad').count(), 1);
+      assert.equal(await msg.locator('.ok').count(), 0);
+      if (pollResult === 'timeout') assert.equal(pollStatusReads, 30);
+      if (pollResult === 'rejected request') assert.equal(pollStatusReads, 0);
+      return;
+    }
     const rejectedSave = await clickTest();
     if (failure === 'HTTP 500' && screenshot) await page.screenshot({ path: screenshot });
     t.diagnostic([...requests, `Wizard: ${await msg.textContent()}`, ...(rejectedSave ? [rejectedSave] : [])].join(' | '));
