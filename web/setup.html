@@ -198,6 +198,7 @@ de:{brand:'Einrichtung',title:'Einrichtung',sub:'Ein paar Fragen, dann läuft de
  invType:'Hersteller / Modell',link:'Verbindung',ip:'IP-Adresse des Wechselrichters',demo:'Erst ohne Wechselrichter ausprobieren (Demo-Daten)',
  eIp:'Bitte die IP-Adresse eintragen oder Demo wählen.',tDemo:'Demo gewählt, kein Test nötig.',tRun:'Frage den Wechselrichter ab …',
  tOk:(pv,soc)=>'Wechselrichter antwortet: '+pv+' W PV, Ladestand '+soc+' %',tBad:'Keine Antwort. IP-Adresse und Netzwerk prüfen.',
+ tStartFail:'Die Abfrage konnte nicht gestartet werden.',tTime:'Zeitüberschreitung: Die Abfrage wurde nicht abgeschlossen. Erneut versuchen.',
  dataH:'Zugangsdaten',dataP:'Nur was du gewählt hast. Passwörter bleiben auf dem Gerät und werden nie wieder angezeigt.',
  netH:'Heim-WLAN',netCable:'Nur nötig, wenn das Gerät später ohne Netzwerkkabel laufen soll.',netNoCable:'Kein Netzwerkkabel erkannt. Trag dein Heim-WLAN ein, sonst ist das Gerät nur über sein eigenes WLAN erreichbar.',
  ssid:'Name des WLANs',wpass:'WLAN-Passwort',apOn:'Geräte-WLAN zusätzlich anlassen',
@@ -242,6 +243,7 @@ en:{brand:'Setup',title:'Setup',sub:'A few questions, then the proxy runs. Every
  invType:'Make / model',link:'Connection',ip:'IP address of the inverter',demo:'Try it without an inverter first (demo data)',
  eIp:'Please enter the IP address or choose demo.',tDemo:'Demo chosen, no test needed.',tRun:'Polling the inverter …',
  tOk:(pv,soc)=>'Inverter responds: '+pv+' W solar, charge '+soc+' %',tBad:'No response. Check the IP address and the network.',
+ tStartFail:'Could not start the poll.',tTime:'Timed out waiting for the poll to finish. Try again.',
  dataH:'Credentials',dataP:'Only what you picked. Passwords stay on the device and are never shown again.',
  netH:'Home Wi-Fi',netCable:'Only needed if the device should run without a network cable later.',netNoCable:'No network cable detected. Enter your home Wi-Fi, otherwise the device is reachable only through its own Wi-Fi.',
  ssid:'Wi-Fi name',wpass:'Wi-Fi password',apOn:'Keep the device Wi-Fi on as well',
@@ -346,11 +348,18 @@ async function testHit(){
   const s0=await(await fetch('/api/status')).json();
   const r=await post('/api/config',Object.assign(hitBody(),{demoMode:false,setupComplete:false})).catch(()=>null);
   if(!r||!r.ok){msg.innerHTML='<span class="bad">'+T('eSave')+'</span>';return;}
-  await fetch('/api/poll',{method:'POST'});
+  const poll=await fetch('/api/poll',{method:'POST'}).catch(()=>null);
+  if(!poll||!poll.ok){msg.innerHTML='<span class="bad">'+T('tStartFail')+'</span>';return;}
   // die Abfrage läuft im Hintergrund; auf ihr Ergebnis warten (max. ~15 s)
-  let s=s0;
-  for(let i=0;i<30;i++){await sleep(500);s=await(await fetch('/api/status')).json();if(s.hitPollsDone>s0.hitPollsDone)break;}
-  msg.innerHTML=s.hitOk?'<span class="ok">'+T('tOk',s.pvW,s.soc)+'</span>':'<span class="bad">'+T('tBad')+'</span>';
+  for(let i=0;i<30;i++){
+    await sleep(500);
+    const s=await(await fetch('/api/status')).json();
+    if(s.hitPollsDone>s0.hitPollsDone){
+      msg.innerHTML=s.hitOk?'<span class="ok">'+T('tOk',s.pvW,s.soc)+'</span>':'<span class="bad">'+T('tBad')+'</span>';
+      return;
+    }
+  }
+  msg.innerHTML='<span class="bad">'+T('tTime')+'</span>';
 }
 async function cloudTest(kind){
   const hoy=$('test_hoymiles'),dyn=$('test_akku');
