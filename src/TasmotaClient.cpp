@@ -65,6 +65,12 @@ String buildUrl(const Endpoint &ep) {
   return url;
 }
 
+double sumPhases(JsonArrayConst phases) {
+  double sum = 0;
+  for (JsonVariantConst phase : phases) sum += phase.as<double>();
+  return sum;
+}
+
 bool parseEnergy(JsonVariantConst root) {
   JsonVariantConst energy;
   const char *keyFound = nullptr;
@@ -91,10 +97,16 @@ bool parseEnergy(JsonVariantConst root) {
 
   strlcpy(gLive.tasmotaSensorKey, keyFound ? keyFound : "", sizeof(gLive.tasmotaSensorKey));
 
-  if (!energy["Power"].isNull()) gLive.tasmotaPowerW = energy["Power"].as<int32_t>();
+  if (!energy["PowerTotal"].isNull()) {
+    gLive.tasmotaPowerW = energy["PowerTotal"].as<int32_t>();
+  } else if (auto phases = energy["Power"].as<JsonArrayConst>()) {
+    const double watts = sumPhases(phases);
+    gLive.tasmotaPowerW = watts >= INT32_MIN && watts <= INT32_MAX ? static_cast<int32_t>(watts) : 0;
+  } else if (!energy["Power"].isNull()) gLive.tasmotaPowerW = energy["Power"].as<int32_t>();
   else if (!energy["Power_cur"].isNull()) gLive.tasmotaPowerW = energy["Power_cur"].as<int32_t>();
 
-  if (!energy["Total"].isNull()) gLive.tasmotaTotalKwh = energy["Total"].as<double>();
+  if (auto phases = energy["Total"].as<JsonArrayConst>()) gLive.tasmotaTotalKwh = sumPhases(phases);
+  else if (!energy["Total"].isNull()) gLive.tasmotaTotalKwh = energy["Total"].as<double>();
   else if (!energy["E_in"].isNull()) gLive.tasmotaTotalKwh = energy["E_in"].as<double>();
   if (!energy["TotalStart"].isNull() && gLive.tasmotaTotalKwh <= 0) {
     gLive.tasmotaTotalKwh = energy["TotalStart"].as<double>();
@@ -104,6 +116,9 @@ bool parseEnergy(JsonVariantConst root) {
   else if (!energy["TotalExport"].isNull()) gLive.tasmotaExportKwh = energy["TotalExport"].as<double>();
   else if (!energy["E_out"].isNull()) gLive.tasmotaExportKwh = energy["E_out"].as<double>();
   else if (!energy["Heute_Einsp"].isNull()) gLive.tasmotaExportKwh = energy["Heute_Einsp"].as<double>();
+  else if (!energy["ExportActiveTotal"].isNull()) gLive.tasmotaExportKwh = energy["ExportActiveTotal"].as<double>();
+  else if (auto phases = energy["ExportActive"].as<JsonArrayConst>()) gLive.tasmotaExportKwh = sumPhases(phases);
+  else if (!energy["ExportActive"].isNull()) gLive.tasmotaExportKwh = energy["ExportActive"].as<double>();
 
   // Meter_Number kommt je nach Skript als Text oder als Zahl; as<const char*>() wäre bei Zahl nullptr
   JsonVariantConst meter = energy["Meter_Number"];
