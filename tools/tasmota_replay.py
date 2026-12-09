@@ -259,12 +259,44 @@ void runProbeFailedKeepsMeter() {
   printf("%-12s SunSpec +%4u ms  Gateway +%4u ms  meter kept valid across 3 failed probes, updated on ok probe\n",
          "probe fail", sunspec.maxDelay, gateway.maxDelay);
 }
+
+bool runEnergyFormats() {
+  const struct {
+    const char *name;
+    const char *body;
+    const char *sensor;
+  } cases[] = {
+    {"single phase", R"({"StatusSNS":{"ENERGY":{"Power":-321,"Total":123.25,"ExportActive":67.5}}})", "ENERGY"},
+    {"phase totals", R"({"ENERGY":{"Power":[-100,-121,-99],"PowerTotal":-321,"Total":123.25,"ExportActive":[20.5,22,24],"ExportActiveTotal":67.5}})", "ENERGY"},
+    {"phase arrays", R"({"StatusSNS":{"ENERGY":{"Power":[-100.5,20,-240.5],"Total":[40,43.25,40],"ExportActive":[20.5,22,25]}}})", "ENERGY"},
+    {"legacy SML", R"({"StatusSNS":{"Time":"2026-12-09T08:00:00","SML":{"Power_cur":-321,"E_in":123.25,"E_out":67.5,"Meter_Number":"1234"}}})", "SML"},
+  };
+  config.tasmotaEnabled = true;
+  TasmotaClient::begin(config);
+  bool allOk = true;
+  for (const auto &tc : cases) {
+    gLive = {};
+    responseBody = tc.body;
+    TasmotaClient::pollNow();
+    TasmotaClient::loop();
+    finishHttp(false);
+    TasmotaClient::loop();
+    const bool ok = gLive.tasmotaOk && gLive.tasmotaPowerW == -321 && gLive.tasmotaTotalKwh == 123.25 &&
+                    gLive.tasmotaExportKwh == 67.5 && !strcmp(gLive.tasmotaSensorKey, tc.sensor) &&
+                    (strcmp(tc.sensor, "SML") || !strcmp(gLive.tasmotaMeterId, "1234"));
+    printf("%-12s %s: %ld W / %.2f in / %.2f out kWh (expected -321 W / 123.25 in / 67.50 out kWh)\n",
+           tc.name, ok ? "PASS" : "FAIL", long(gLive.tasmotaPowerW), gLive.tasmotaTotalKwh, gLive.tasmotaExportKwh);
+    allOk = allOk && ok;
+  }
+  return allOk;
+}
 #endif
 
 int main(int argc, char **argv) {
   assert(argc == 2);
   const std::string scenario = argv[1];
 #if ASYNC
+  if (scenario == "energy formats") return runEnergyFormats() ? 0 : 1;
   if (scenario == "probe failed keeps meter") {
     runProbeFailedKeepsMeter();
     return 0;
@@ -372,6 +404,7 @@ def replay(tree, json_include, tmp, baseline=False):
     if not baseline:
         subprocess.run([str(exe), "disable in-flight silent"], check=True, timeout=10)
         subprocess.run([str(exe), "probe failed keeps meter"], check=True, timeout=10)
+        subprocess.run([str(exe), "energy formats"], check=True, timeout=10)
 
 
 def main():
