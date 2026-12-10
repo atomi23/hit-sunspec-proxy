@@ -71,7 +71,7 @@ Schlägt das neue Image fehl, startet das Gerät mit der vorherigen Firmware.</p
 <h2 data-en="Restart">Neustart</h2>
 <p class="hint" style="margin-top:0"><span data-en="Uptime:">Läuft seit</span> <b id="up">…</b><span data-en=". Last restart:">. Letzter Neustart:</span> <b id="rr">…</b><span data-en=". A hardware watchdog restarts the device after a 45-second hang. A second watchdog restarts it after 15 minutes without a data source.">.
 Ein Hardware-Watchdog startet das Gerät nach 45 s Hänger selbst neu, ein zweiter nach 15 Minuten ohne Datenquelle.</span></p>
-<div class="row"><button type="button" class="sec" onclick="restart()" data-en="Restart now">Jetzt neu starten</button>
+<div class="row"><button type="button" class="sec" id="restart" onclick="restart()" data-en="Restart now">Jetzt neu starten</button>
 <span class="meta" id="smsg"></span></div>
 </div>
 <div class="card">
@@ -108,16 +108,21 @@ async function boot(){const s=await(await fetch('/api/status')).json();applyThem
 async function restart(){
   const m=document.getElementById('smsg');
   const r=await fetch('/api/restart',{method:'POST'}).catch(()=>null);
-  m.textContent=r&&r.ok?uiText('Startet neu, Seite lädt in 10 s neu.','Restarting. This page reloads in 10 s.'):uiText('Fehler','Error');
-  if(r&&r.ok)setTimeout(()=>location.reload(),10000);
+  if(!r||!r.ok){
+    const res=r?await r.json().catch(()=>null):null;
+    m.textContent=res?.error||uiText('Fehler','Error');
+    return;
+  }
+  m.textContent=uiText('Startet neu, Seite lädt in 10 s neu.','Restarting. This page reloads in 10 s.');
+  setTimeout(()=>location.reload(),10000);
 }
 async function go(){
-  const button=document.getElementById('upload'),input=document.getElementById('f');
+  const button=document.getElementById('upload'),input=document.getElementById('f'),restartButton=document.getElementById('restart');
   if(button.disabled)return;
   const file=input.files[0];
   if(!file){alert(uiText('Bitte firmware.bin wählen','Select firmware.bin'));return;}
   if(!file.name.endsWith('.bin')){if(!confirm(uiText('Keine .bin — trotzdem?','This is not a .bin file. Continue?')))return;}
-  button.disabled=input.disabled=true;
+  button.disabled=input.disabled=restartButton.disabled=true;
   const msg=document.getElementById('msg'); const fill=document.getElementById('fill');
   msg.textContent=uiText('Upload läuft… Gerät nicht trennen.','Uploading… Do not disconnect the device.'); fill.style.width='0%';
   try{
@@ -132,6 +137,7 @@ async function go(){
         else reject(new Error(body||('HTTP '+xhr.status)));
       };
       xhr.onerror=()=>reject(new Error(uiText('Netzwerkfehler','Network error')));
+      xhr.onabort=()=>reject(new Error(uiText('Upload abgebrochen','Upload canceled')));
       const fd=new FormData(); fd.append('firmware',file,file.name); xhr.send(fd);
     });
     fill.style.width='100%';
@@ -139,7 +145,7 @@ async function go(){
     setTimeout(()=>location.reload(),5000);
   }catch(e){
     msg.textContent=uiText('Fehler: ','Error: ')+e.message; fill.style.width='0%';
-    button.disabled=input.disabled=false;
+    button.disabled=input.disabled=restartButton.disabled=false;
   }
 }
 async function backup(){

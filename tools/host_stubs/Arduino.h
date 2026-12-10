@@ -26,9 +26,17 @@ inline size_t strlcpy(char *dst, const char *src, size_t n) {
 struct String : std::string {
   using std::string::string;
   using std::string::operator=;
+  using std::string::replace;
   String(const std::string &s) : std::string(s) {}
   String(std::string &&s) : std::string(std::move(s)) {}
   String substring(size_t from, size_t to) const { return substr(from, to - from); }
+  void replace(const char *from, const char *to) {
+    const size_t fromLen = strlen(from), toLen = strlen(to);
+    if (!fromLen) return;
+    for (size_t pos = 0; (pos = find(from, pos)) != npos; pos += toLen) {
+      std::string::replace(pos, fromLen, to);
+    }
+  }
   String(double value, unsigned char decimals) {
     const int len = snprintf(nullptr, 0, "%.*f", decimals, value);
     if (len < 0) return;
@@ -50,8 +58,16 @@ inline void heap_caps_free(void *ptr) { free(ptr); }
 
 struct HostSerial {
   template <typename... Args> void printf(const char *, Args...) {}
+  void println(const char *) {}
 };
 inline HostSerial Serial;
+
+struct HostESP {
+  unsigned restarts = 0;
+  unsigned getFreeSketchSpace() const { return 0; }
+  void restart() { ++restarts; }
+};
+inline HostESP ESP;
 
 template <typename T> T constrain(T x, T low, T high) {
   return std::clamp(x, low, high);
