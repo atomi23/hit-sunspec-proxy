@@ -2,20 +2,30 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.3
+## Neu in v0.7.4
 
 ### Fehlerbehebungen
+- **Tasmota:** Läuft bereits ein Verbindungstest, erscheint ein Hinweis statt des Ergebnisses eines früheren Tests. ([#66](https://github.com/atomi23/hit-sunspec-proxy/pull/66))
+- **Protokolle:** Verspätete Antworten blenden gelöschte Einträge im System- und §14a-Protokoll nicht wieder ein. ([#68](https://github.com/atomi23/hit-sunspec-proxy/pull/68))
+- **Firmware-Update:** Ein manueller Neustart kann einen laufenden OTA-Upload nicht mehr unterbrechen. ([#69](https://github.com/atomi23/hit-sunspec-proxy/pull/69))
+
+### Verbesserungen
+- **Übersicht:** Statusabfragen überlappen sich nicht mehr. Eine langsame Antwort kann dadurch keine neueren Werte überschreiben. ([#67](https://github.com/atomi23/hit-sunspec-proxy/pull/67))
+
+<details>
+<summary><b>Ältere Versionen</b> (v0.7.3 bis v0.5.6)</summary>
+
+### v0.7.3
+
+#### Fehlerbehebungen
 - **Tasmota:** Mehrphasige Leistungs- und Energiezähler sowie Standard-Einspeisezähler werden korrekt ausgewertet. Ein fehlgeschlagener Verbindungstest verwirft keine gültigen Zählerdaten. ([#64](https://github.com/atomi23/hit-sunspec-proxy/pull/64), [#57](https://github.com/atomi23/hit-sunspec-proxy/pull/57))
 - **SunSpec, KNX und Demo:** Ein Wirkleistungslimit von 0 % bleibt beim Neuaufbau von SunSpec-Modell 123 erhalten. Die physikalische KNX-Sendeadresse wird beim Speichern und Wiederherstellen geprüft. Im Demo-Modus stimmen die Vorzeichen von Netzbezug und Einspeisung. ([#56](https://github.com/atomi23/hit-sunspec-proxy/pull/56), [#60](https://github.com/atomi23/hit-sunspec-proxy/pull/60), [#54](https://github.com/atomi23/hit-sunspec-proxy/pull/54))
 - **HIT und Cloud:** Nach einem fehlgeschlagenen Speichern startet der Assistent keinen HIT-Verbindungstest und die Einstellungen schreiben nichts an den Wechselrichter. Ein HIT-Test mit Zeitüberschreitung zeigt keinen alten Erfolg an. Hoymiles und Dyness werden getrennt getestet; sobald die Akku-Cloud wieder Daten liefert, wird die Wartezeit für weitere Fehler zurückgesetzt. ([#53](https://github.com/atomi23/hit-sunspec-proxy/pull/53), [#45](https://github.com/atomi23/hit-sunspec-proxy/pull/45), [#63](https://github.com/atomi23/hit-sunspec-proxy/pull/63), [#62](https://github.com/atomi23/hit-sunspec-proxy/pull/62), [#61](https://github.com/atomi23/hit-sunspec-proxy/pull/61))
 - **Weboberfläche:** Verspätete Antworten überschreiben weder den Live-Status noch die Energiebalken. Die Firmware-Seite verhindert parallele OTA-Uploads. ([#59](https://github.com/atomi23/hit-sunspec-proxy/pull/59), [#47](https://github.com/atomi23/hit-sunspec-proxy/pull/47), [#50](https://github.com/atomi23/hit-sunspec-proxy/pull/50))
 
-### Verbesserungen
+#### Verbesserungen
 - **Verlauf und Display:** Energiebalken bleiben auf kleinen Bildschirmen lesbar und zeigen beim Antippen den Wert. Die Display-Vorschau lädt jeweils nur ein Bild; ungenutzter Code für Akku-Details im Verlauf wurde entfernt. ([#48](https://github.com/atomi23/hit-sunspec-proxy/pull/48), [#51](https://github.com/atomi23/hit-sunspec-proxy/pull/51), [#52](https://github.com/atomi23/hit-sunspec-proxy/pull/52), [#44](https://github.com/atomi23/hit-sunspec-proxy/pull/44), [#46](https://github.com/atomi23/hit-sunspec-proxy/pull/46))
 - **Diagnosewerkzeuge:** `modbus_watch` hält das Zeitlimit ein; `sunspec_check --compare` meldet unterschiedliche Modelllängen und fehlende Register. ([#49](https://github.com/atomi23/hit-sunspec-proxy/pull/49), [#55](https://github.com/atomi23/hit-sunspec-proxy/pull/55), [#58](https://github.com/atomi23/hit-sunspec-proxy/pull/58))
-
-<details>
-<summary><b>Ältere Versionen</b> (v0.7.2 bis v0.5.6)</summary>
 
 ### v0.7.2
 - **Wirkleistungsbegrenzung (APC):** Wird eine aktive Begrenzung wieder ausgeschaltet, schreibt das Gateway das jetzt auch an den Wechselrichter (Register 279/280). Bisher blieb der Wechselrichter begrenzt. Das gilt auch nach einem Neustart und für eine über SunSpec gesetzte Begrenzung.
