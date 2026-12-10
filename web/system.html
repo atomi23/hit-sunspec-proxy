@@ -99,8 +99,22 @@ const used=(free,total)=>total?esc(mb(total-free)+uiText(' von ',' of ')+mb(tota
 function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' d ':'')+h+' h '+m+' min';}
 const yes=b=>b?uiText('ja','yes'):uiText('nein','no');
 const onoff=b=>b?uiText('ein','on'):uiText('aus','off');
+let systemPending=false;
 async function sLoad(){
-  const r=await fetch('/api/system').catch(()=>null);const j=r&&r.ok?await r.json():null;if(!j)return;
+  if(systemPending)return;
+  systemPending=true;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),7000);
+  let j;
+  try{
+    const r=await fetch('/api/system',{signal:controller.signal});
+    if(!r.ok){await r.body?.cancel();return;}
+    j=await r.json();
+  }catch(e){return;}finally{
+    clearTimeout(timeout);
+    systemPending=false;
+  }
+  if(!j)return;
   $('sLoad').innerHTML=((j.cpu||[]).length?j.cpu.map((p,i)=>row(uiText('CPU Kern ','CPU core ')+i,esc(p)+' %'+bar(p))).join(''):row('CPU',uiText('wird gemessen …','measuring …')))
     +row(uiText('Arbeitsspeicher','Memory'),used(j.heapFree,j.heapBytes))
     +row(uiText('Frei (kleinster Wert seit Start)','Free (lowest since start)'),esc(mb(j.heapFree)+' ('+mb(j.heapMin)+')'))
