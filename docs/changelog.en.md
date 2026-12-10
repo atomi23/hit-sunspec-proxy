@@ -2,20 +2,30 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.3
+## New in v0.7.4
 
 ### Fixes
+- **Tasmota:** If a connection test is already running, the page shows a notice instead of the result of an earlier test. ([#66](https://github.com/atomi23/hit-sunspec-proxy/pull/66))
+- **Logs:** Late responses no longer bring back cleared entries in the System and §14a logs. ([#68](https://github.com/atomi23/hit-sunspec-proxy/pull/68))
+- **Firmware update:** A manual restart can no longer interrupt an active OTA upload. ([#69](https://github.com/atomi23/hit-sunspec-proxy/pull/69))
+
+### Improvements
+- **Overview:** Status requests no longer overlap, so a slow response cannot overwrite newer values. ([#67](https://github.com/atomi23/hit-sunspec-proxy/pull/67))
+
+<details>
+<summary><b>Older versions</b> (v0.7.3 to v0.5.6)</summary>
+
+### v0.7.3
+
+#### Fixes
 - **Tasmota:** Multi-phase power and energy readings and standard export counters are handled correctly. A failed connection test no longer discards valid meter readings. ([#64](https://github.com/atomi23/hit-sunspec-proxy/pull/64), [#57](https://github.com/atomi23/hit-sunspec-proxy/pull/57))
 - **SunSpec, KNX, and demo:** A 0% active power limit survives a SunSpec Model 123 rebuild. The KNX physical source address is validated on save and restore. Grid import and export have the correct signs in demo mode. ([#56](https://github.com/atomi23/hit-sunspec-proxy/pull/56), [#60](https://github.com/atomi23/hit-sunspec-proxy/pull/60), [#54](https://github.com/atomi23/hit-sunspec-proxy/pull/54))
 - **HIT and cloud:** If saving fails, the setup wizard does not start the HIT connection test and the settings page does not write to the inverter. A timed-out HIT test no longer shows a stale success. Hoymiles and Dyness are tested separately; once the battery cloud reports data again, the retry delay is reset. ([#53](https://github.com/atomi23/hit-sunspec-proxy/pull/53), [#45](https://github.com/atomi23/hit-sunspec-proxy/pull/45), [#63](https://github.com/atomi23/hit-sunspec-proxy/pull/63), [#62](https://github.com/atomi23/hit-sunspec-proxy/pull/62), [#61](https://github.com/atomi23/hit-sunspec-proxy/pull/61))
 - **Web interface:** Late responses no longer overwrite live status or energy bars. The firmware page prevents simultaneous OTA uploads. ([#59](https://github.com/atomi23/hit-sunspec-proxy/pull/59), [#47](https://github.com/atomi23/hit-sunspec-proxy/pull/47), [#50](https://github.com/atomi23/hit-sunspec-proxy/pull/50))
 
-### Improvements
+#### Improvements
 - **History and display:** Energy bars stay readable on small screens and show their value when tapped. The display preview loads one frame at a time; unused battery-detail code was removed from History. ([#48](https://github.com/atomi23/hit-sunspec-proxy/pull/48), [#51](https://github.com/atomi23/hit-sunspec-proxy/pull/51), [#52](https://github.com/atomi23/hit-sunspec-proxy/pull/52), [#44](https://github.com/atomi23/hit-sunspec-proxy/pull/44), [#46](https://github.com/atomi23/hit-sunspec-proxy/pull/46))
 - **Diagnostic tools:** `modbus_watch` respects the duration limit; `sunspec_check --compare` reports differing model lengths and missing registers. ([#49](https://github.com/atomi23/hit-sunspec-proxy/pull/49), [#55](https://github.com/atomi23/hit-sunspec-proxy/pull/55), [#58](https://github.com/atomi23/hit-sunspec-proxy/pull/58))
-
-<details>
-<summary><b>Older versions</b> (v0.7.2 to v0.5.6)</summary>
 
 ### v0.7.2
 - **Active power limit (APC):** When an active limit is switched off again, the gateway now also writes that to the inverter (registers 279/280). Until now the inverter stayed limited. This also holds after a restart and for a limit set through SunSpec.
