@@ -16,7 +16,7 @@ const assets = {
   '/b.js': ['text/javascript', readFileSync(join(web, 'b.js'))],
 };
 
-async function openOta(t, upload) {
+async function openOta(t, upload, restart) {
   const server = createServer(async (req, res) => {
     const json = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
     if (req.method === 'GET' && req.url === '/api/status') {
@@ -26,6 +26,7 @@ async function openOta(t, upload) {
       for await (const chunk of req) { /* Drain the multipart body before replying. */ }
       return upload(json);
     }
+    if (req.method === 'POST' && req.url === '/api/restart' && restart) return restart(json);
     const asset = req.method === 'GET' && assets[req.url];
     return res.writeHead(asset ? 200 : 404, asset ? { 'Content-Type': asset[0] } : {}).end(asset?.[1]);
   });
@@ -37,7 +38,8 @@ async function openOta(t, upload) {
   await once(server, 'listening');
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1080, height: 960 } });
+  const context = await browser.newContext({ viewport: { width: 1080, height: 960 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(`http://127.0.0.1:${server.address().port}/ota`);
   await page.waitForFunction(() => document.querySelector('#ver').textContent === '0.7.2');
@@ -116,4 +118,72 @@ test('an OTA failure unlocks the controls for a retry', async t => {
   await page.getByText(/^Flash OK/).waitFor();
   assert.match(await message.textContent(), /^Flash OK/);
   assert.equal(posts, 2);
+});
+
+test('Restart is disabled during a pending upload and available again on failure', { timeout: 15000 }, async t => {
+  let received, release;
+  const pending = new Promise(resolve => { received = resolve; });
+  const { page, button } = await openOta(t, json => {
+    release = () => json(500, { ok: false, error: 'Testfehler' });
+    received();
+  }, json => json(200, { ok: true }));
+  const restart = page.getByRole('button', { name: 'Jetzt neu starten', exact: true });
+  assert.equal(await restart.isEnabled(), true);
+  await button.click();
+  await pending;
+  const disabled = await restart.isDisabled();
+  release();
+  await page.getByText('Fehler: Testfehler', { exact: true }).waitFor();
+  const enabledAfterFailure = await restart.isEnabled();
+  await restart.click();
+  await page.getByText('Startet neu, Seite lädt in 10 s neu.', { exact: true }).waitFor();
+  t.diagnostic(`Local upload: Restart disabled while pending = ${disabled}; enabled after failure = ${enabledAfterFailure}`);
+  assert.equal(disabled, true, 'Restart must be disabled during the upload');
+  assert.equal(enabledAfterFailure, true);
+});
+
+test('Restart from a second tab reports the OTA conflict without reloading', { timeout: 15000 }, async t => {
+  let received, active = false;
+  const pending = new Promise(resolve => { received = resolve; });
+  const busy = 'Während eines Firmware-Updates ist kein Neustart möglich.';
+  const { page, button } = await openOta(t, () => {
+    active = true;
+    received();
+  }, json => active ? json(409, { ok: false, error: busy }) : json(200, { ok: true }));
+  const other = await page.context().newPage();
+  await other.clock.install();
+  await other.goto(page.url());
+  await button.click();
+  await pending;
+  const response = other.waitForResponse(r => r.url().endsWith('/api/restart'));
+  await other.getByRole('button', { name: 'Jetzt neu starten', exact: true }).click();
+  assert.equal((await response).status(), 409);
+  const message = other.locator('#smsg');
+  await message.filter({ hasText: /./ }).waitFor();
+  const shown = await message.textContent();
+  let navigated = false;
+  other.on('framenavigated', frame => { if (frame === other.mainFrame()) navigated = true; });
+  await other.clock.runFor(11000);
+  t.diagnostic(`Second tab: HTTP 409; message: ${shown}; reloaded: ${navigated}`);
+  assert.equal(shown, busy);
+  assert.equal(navigated, false);
+  assert.doesNotMatch(shown, /Startet neu/);
+});
+
+test('Canceling the upload unlocks Restart', { timeout: 15000 }, async t => {
+  let received;
+  const pending = new Promise(resolve => { received = resolve; });
+  const { page, button } = await openOta(t, received);
+  await page.evaluate(() => {
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (...args) {
+      window.uploadRequest = this;
+      return send.apply(this, args);
+    };
+  });
+  await button.click();
+  await pending;
+  await page.evaluate(() => window.uploadRequest.abort());
+  await page.getByText('Fehler: Upload abgebrochen', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Jetzt neu starten', exact: true }).isEnabled(), true);
 });
