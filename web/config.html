@@ -188,7 +188,7 @@ und steht dann auf dem Display; wer mit dem alten Code angemeldet ist, muss sich
 <label data-en="Password (optional)">Passwort (optional)</label><input name="tasmotaPass" type="password" placeholder="leer = unverändert" data-en-placeholder="Blank = unchanged"/>
 <p class="hint" data-en="The E320 reports totals only (power / E_in / E_out), not individual phases. Meter emulation adds three-phase SunSpec Model 203. Power per phase is approximately one third of the total; voltages come from the HIT.">E320 liefert nur die Summe (Power / E_in / E_out), keine Phasen.
 Meter-Spoof hängt SunSpec Model 203 (3ph) an; Phasenleistung ≈ Summe/3, Spannungen vom HIT.</p>
-<button class="sec" type="button" onclick="probeTas()" style="margin-top:10px" data-en="Read Tasmota now">One-Click: Tasmota auslesen</button>
+<button class="sec" id="probeTasBtn" type="button" onclick="probeTas()" style="margin-top:10px" data-en="Read Tasmota now">One-Click: Tasmota auslesen</button>
 <div id="probeBox"><div id="probeSum"></div><pre id="probeRaw"></pre></div>
 </div>
 <div class="card" id="mqtt" data-sub="Messwerte per MQTT an Home Assistant, optional auch als Datenquelle." data-en-sub="Send measurements to Home Assistant over MQTT, optionally also using it as a data source."><strong>Home Assistant</strong>
@@ -575,6 +575,7 @@ async function load(){
   const [c,meta]=await Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/knx/meta').then(r=>r.json())]);
   const f=document.getElementById('f');
   for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  if(probeTarget&&probeFields.some((field,i)=>field.value!==probeTarget[i]))clearProbe();
   savedKnxPa=knxPa.value;
   document.querySelectorAll('.has-code').forEach(e=>e.classList.toggle('hide',!!c.ownPassOnly));
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
@@ -679,22 +680,52 @@ async function applyCtrl(){
   for(let i=0;i<40&&(r.pending||!r.done);i++){await new Promise(x=>setTimeout(x,250));r=await(await fetch('/api/control/result')).json();}
   alert(r.ok?uiText('An HIT geschrieben',"Written to the HIT"):(uiText('Fehler: ',"Error: ")+(r.error||uiText('Zeitüberschreitung','Timeout'))));
 }
+const probeForm=document.getElementById('f');
+const probeFields=['tasmotaHost','tasmotaPort','tasmotaUser','tasmotaPass'].map(name=>probeForm.elements.namedItem(name));
+const probeBtn=document.getElementById('probeTasBtn'),probeBox=document.getElementById('probeBox');
+const probeSum=document.getElementById('probeSum'),probeRaw=document.getElementById('probeRaw');
+let probeTarget=null;
+function clearProbe(){
+  probeTarget=null;
+  probeBox.style.display='none';
+  probeSum.textContent=probeRaw.textContent='';
+}
+probeFields.forEach(field=>field.addEventListener('input',clearProbe));
 async function probeTas(){
-  const f=document.getElementById('f');
-  const body={tasmotaHost:f.tasmotaHost.value,tasmotaPort:Number(f.tasmotaPort.value),
-    tasmotaUser:f.tasmotaUser.value,tasmotaPass:f.tasmotaPass.value};
-  document.getElementById('probeBox').style.display='block';
-  document.getElementById('probeSum').textContent=uiText('lese…',"Reading…");
-  document.getElementById('probeSum').style.color='var(--dim)';
-  document.getElementById('probeRaw').textContent='';
-  const start=await(await fetch('/api/tasmota/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
-  if(!start.pending&&!start.ok){document.getElementById('probeSum').textContent=start.summary||uiText('Fehler',"Error");document.getElementById('probeSum').style.color='var(--fault)';return;}
-  let r=start;
-  for(let i=0;i<40&&r.pending;i++){await new Promise(x=>setTimeout(x,250));r=await(await fetch('/api/tasmota/probe/result')).json();}
-  document.getElementById('probeSum').textContent=r.summary||(r.ok?'OK':uiText('Fehler',"Error"));
-  document.getElementById('probeSum').style.color=r.ok?'var(--acc)':'var(--fault)';
-  document.getElementById('probeRaw').textContent=r.raw||'';
-  if(r.ok){f.tasmotaEnabled.checked=true;refresh();}
+  if(probeBtn.disabled)return;
+  const target=probeFields.map(field=>field.value);
+  const [tasmotaHost,port,tasmotaUser,tasmotaPass]=target;
+  const body={tasmotaHost,tasmotaPort:Number(port),tasmotaUser,tasmotaPass};
+  probeTarget=target;
+  probeBtn.disabled=true;
+  probeBox.style.display='block';
+  probeSum.textContent=uiText('lese…',"Reading…");
+  probeSum.style.color='var(--dim)';
+  probeRaw.textContent='';
+  let r={};
+  try{
+    const start=await fetch('/api/tasmota/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(start.status===409){
+      r.summary=uiText('Eine Tasmota-Abfrage läuft bereits.',"A Tasmota probe is already running.");
+    }else if(start.ok){
+      r=await start.json();
+      if(r.ok){
+        for(let i=0;i<40&&r.pending;i++){
+          await new Promise(x=>setTimeout(x,250));
+          const poll=await fetch('/api/tasmota/probe/result');
+          if(!poll.ok)throw new Error();
+          r=await poll.json();
+        }
+      }
+    }
+  }catch(e){r={};}
+  finally{probeBtn.disabled=false;}
+  if(probeTarget!==target)return;
+  const ok=r.ok&&!r.pending;
+  probeSum.textContent=r.summary||(ok?'OK':uiText('Fehler',"Error"));
+  probeSum.style.color=ok?'var(--acc)':'var(--fault)';
+  probeRaw.textContent=r.raw||'';
+  if(ok){probeForm.tasmotaEnabled.checked=true;refresh();}
 }
 async function refresh(){const s=await(await fetch('/api/status')).json(),previousLang=LANG;
 applyThemeLang(s);
