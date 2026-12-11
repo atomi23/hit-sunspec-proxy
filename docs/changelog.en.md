@@ -2,18 +2,24 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.4
+## New in v0.7.5
 
 ### Fixes
+- **Settings:** Saving is disabled until the configuration loads, so empty form fields cannot overwrite existing settings. ([#72](https://github.com/atomi23/hit-sunspec-proxy/pull/72))
+- **Diagnostic tools:** `sunspec_check --compare` ignores live readings from SunSpec Model 203 but still compares scale factors and the sensor name. ([#71](https://github.com/atomi23/hit-sunspec-proxy/pull/71))
+
+<details>
+<summary><b>Older versions</b> (v0.7.4 to v0.5.6)</summary>
+
+### v0.7.4
+
+#### Fixes
 - **Tasmota:** If a connection test is already running, the page shows a notice instead of the result of an earlier test. ([#66](https://github.com/atomi23/hit-sunspec-proxy/pull/66))
 - **Logs:** Late responses no longer bring back cleared entries in the System and §14a logs. ([#68](https://github.com/atomi23/hit-sunspec-proxy/pull/68))
 - **Firmware update:** A manual restart can no longer interrupt an active OTA upload. ([#69](https://github.com/atomi23/hit-sunspec-proxy/pull/69))
 
-### Improvements
+#### Improvements
 - **Overview:** Status requests no longer overlap, so a slow response cannot overwrite newer values. ([#67](https://github.com/atomi23/hit-sunspec-proxy/pull/67))
-
-<details>
-<summary><b>Older versions</b> (v0.7.3 to v0.5.6)</summary>
 
 ### v0.7.3
 

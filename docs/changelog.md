@@ -2,18 +2,24 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.4
+## Neu in v0.7.5
 
 ### Fehlerbehebungen
+- **Einstellungen:** Speichern ist erst möglich, wenn die Konfiguration geladen ist. So können leere Formularfelder keine vorhandenen Einstellungen überschreiben. ([#72](https://github.com/atomi23/hit-sunspec-proxy/pull/72))
+- **Diagnosewerkzeuge:** `sunspec_check --compare` ignoriert Live-Messwerte von SunSpec-Modell 203, vergleicht aber weiterhin Skalierungsfaktoren und den Sensornamen. ([#71](https://github.com/atomi23/hit-sunspec-proxy/pull/71))
+
+<details>
+<summary><b>Ältere Versionen</b> (v0.7.4 bis v0.5.6)</summary>
+
+### v0.7.4
+
+#### Fehlerbehebungen
 - **Tasmota:** Läuft bereits ein Verbindungstest, erscheint ein Hinweis statt des Ergebnisses eines früheren Tests. ([#66](https://github.com/atomi23/hit-sunspec-proxy/pull/66))
 - **Protokolle:** Verspätete Antworten blenden gelöschte Einträge im System- und §14a-Protokoll nicht wieder ein. ([#68](https://github.com/atomi23/hit-sunspec-proxy/pull/68))
 - **Firmware-Update:** Ein manueller Neustart kann einen laufenden OTA-Upload nicht mehr unterbrechen. ([#69](https://github.com/atomi23/hit-sunspec-proxy/pull/69))
 
-### Verbesserungen
+#### Verbesserungen
 - **Übersicht:** Statusabfragen überlappen sich nicht mehr. Eine langsame Antwort kann dadurch keine neueren Werte überschreiben. ([#67](https://github.com/atomi23/hit-sunspec-proxy/pull/67))
-
-<details>
-<summary><b>Ältere Versionen</b> (v0.7.3 bis v0.5.6)</summary>
 
 ### v0.7.3
 
