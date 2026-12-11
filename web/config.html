@@ -4,6 +4,7 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="color-scheme" content="dark"/><title>Config · HIT Proxy</title>
 <link rel="stylesheet" href="/a.css"/>
+<style>button[data-config-action]:disabled{opacity:.5;cursor:default;filter:none}</style>
 </head><body><div class="app">
 <aside class="side">
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M18 6 10 18h6l-2 8 8-12h-6z" style="fill:var(--bg)"/></svg><div><b>HIT-Proxy</b><span data-en="SunSpec for Consolinno">SunSpec für Consolinno</span></div></div>
@@ -175,7 +176,7 @@ und steht dann auf dem Display; wer mit dem alten Code angemeldet ist, muss sich
 <label><input name="apcEnabled" type="checkbox"/> <span data-en="Active power control (APC, reg. 279)">Wirkleistungsbegrenzung APC (Reg. 279)</span></label>
 <label data-en="APC limit in 0.1% (reg. 280, 1000 = 100%)">APC-Grenze in 0,1 % (Reg. 280, 1000 = 100 %)</label><input name="apcPwrLmtPct10" type="number" min="0" max="1000"/>
 <p class="hint" data-en="Everything is off by default. Registers 279/280 are in the grid protection range (101 to 299). The ESP uses only FC16 in this range because, according to Hoymiles, FC6 resets all grid protection values to their factory defaults. A Consolinno limit (Model 123) affects APC only, not the battery.">Alles standardmäßig aus. 279/280 liegen im Netzschutz-Bereich 101 bis 299: Der ESP schreibt dort nur mit FC16, weil ein FC6-Befehl laut Hoymiles alle Netzschutz-Werte auf Werkseinstellung setzt. Eine Consolinno-Begrenzung (Model 123) geht nur auf APC, nicht auf den Akku.</p>
-<button class="sec" type="button" onclick="applyCtrl()" data-en="Write to the HIT now">Jetzt an HIT schreiben</button>
+<button class="sec" type="button" onclick="applyCtrl()" data-config-action disabled data-en="Write to the HIT now">Jetzt an HIT schreiben</button>
 </div>
 <div class="card" id="tasmota" data-sub="Optionaler Netzzähler mit Tasmota-Lesekopf." data-en-sub="Optional grid meter with a Tasmota optical reader."><strong data-en="Tasmota meter">Tasmota-Zähler</strong>
 <label><input name="tasmotaEnabled" type="checkbox"/> <span data-en="Enabled">aktiv</span></label>
@@ -266,8 +267,13 @@ Danach Speichern.</span></p>
 </div>
 </form>
 <div class="row">
-<button type="button" onclick="save()" data-en="Save">Speichern</button>
-<button class="sec" type="button" onclick="load()" data-en="Discard changes">Änderungen verwerfen</button>
+<button type="button" onclick="save()" data-config-action disabled data-en="Save">Speichern</button>
+<button class="sec" type="button" onclick="load()" data-config-action disabled data-en="Discard changes">Änderungen verwerfen</button>
+<span class="meta" role="status">
+<span id="configLoading" data-en="Loading settings…">Einstellungen werden geladen…</span>
+<span id="configLoadError" class="bad" hidden data-en="Could not load settings.">Einstellungen konnten nicht geladen werden.</span>
+</span>
+<button class="sec" id="configRetry" type="button" onclick="load()" hidden data-en="Retry">Erneut versuchen</button>
 <span class="meta" id="saved"></span>
 </div>
 </main></div>
@@ -571,8 +577,42 @@ function collectDisplayWeek(){
     return {enabled:enabled.checked,start:minutes(start),end:minutes(end)};
   });
 }
+let CFG_LOADING=false,CFG_BOOTED=false;
+async function configGet(url){
+  const r=await fetch(url);
+  if(!r.ok)throw new Error();
+  const data=await r.json();
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error();
+  return data;
+}
 async function load(){
-  const [c,meta]=await Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/knx/meta').then(r=>r.json())]);
+  if(CFG_LOADING)return;
+  CFG_LOADING=true;
+  CFG_LOADED=false;
+  const buttons=document.querySelectorAll('[data-config-action]');
+  const loading=document.getElementById('configLoading'),error=document.getElementById('configLoadError'),retry=document.getElementById('configRetry');
+  buttons.forEach(b=>b.disabled=true);
+  loading.hidden=false;
+  error.hidden=retry.hidden=true;
+  try{
+    if(!CFG_BOOTED){
+      const s=await configGet('/api/status');
+      if(s.setupComplete===false){location.href='/setup';return;}
+      applyThemeLang(s);
+      CFG_BOOTED=true;
+    }
+    const [c,meta]=await Promise.all([configGet('/api/config'),configGet('/api/knx/meta')]);
+    populateConfig(c,meta);
+    CFG_LOADED=true;
+    buttons.forEach(b=>b.disabled=false);
+  }catch(e){
+    error.hidden=retry.hidden=false;
+  }finally{
+    CFG_LOADING=false;
+    loading.hidden=true;
+  }
+}
+function populateConfig(c,meta){
   const f=document.getElementById('f');
   for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
   if(probeTarget&&probeFields.some((field,i)=>field.value!==probeTarget[i]))clearProbe();
@@ -581,7 +621,7 @@ async function load(){
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
   renderDisplayWeek(c.displayWeek||[]);
   fetch('/api/status').then(r=>r.json()).then(j=>{document.getElementById('bleLedBox').hidden=!j.hasBleLed;}).catch(()=>{});
-  renderKnx(meta.points||[], c.knxCh||[]); CFG_LOADED=true; syncFeat(); refresh(); route(); loadTls(); batBox();
+  renderKnx(meta.points||[], c.knxCh||[]); syncFeat(); refresh(); route(); loadTls(); batBox();
 }
 async function batBox(){
   const box=document.getElementById('batBox');if(!box||!document.getElementById('akku').classList.contains('show'))return;
@@ -646,7 +686,8 @@ async function tlsSelf(){
   const r=await fetch('/api/tls/self',{method:'POST'}).catch(()=>null);
   if(r&&r.ok){tlsMsg(uiText('Wird erzeugt, HTTPS startet neu…',"Generating certificate. Restarting HTTPS…"),true);setTimeout(()=>location.reload(),5000);}else tlsMsg(uiText('Fehler',"Error"),false);
 }
-async function save(){const f=document.getElementById('f');const body={};
+async function save(){if(!CFG_LOADED)return false;
+const f=document.getElementById('f');const body={};
 const m=document.getElementById('saved');
 if(!knxCheckPa()){
   m.textContent=uiText('Ungültige physische KNX-Sendeadresse','Invalid physical KNX source address');
@@ -736,6 +777,5 @@ if(CFG_LOADED)syncFeat();
 const chip=(st,l)=>`<span class="chip ${st}"><span class="dot"></span>${l}</span>`;
 document.getElementById('chips').innerHTML=chip(s.hitOk?'on':'off','HIT')+((s.features||{}).sunspec===false?'':chip(s.sunspecClient?'on':'idle','Consolinno'))+
   chip((s.ethOk||s.wifiOk)?'on':'off',s.ipShown||'-')+(s.demoMode?'<span class="tag" style="margin:0;vertical-align:0">Demo</span>':'');}
-async function boot(){const s=await(await fetch('/api/status')).json();if(s.setupComplete===false)location.href='/setup';else{applyThemeLang(s);load();}}
-boot();setInterval(()=>{if(document.hidden)return;refresh();},5000);
+load();setInterval(()=>{if(document.hidden)return;refresh();},5000);
 </script></body></html>
