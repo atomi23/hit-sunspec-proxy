@@ -201,6 +201,154 @@ def test_energy_zoom(page, history_html):
     print("PASS: after zooming, the whole tooltip stays in the visible viewport.")
 
 
+def test_active_tab_autorefresh(page, history_html):
+    state = {
+        "day": 10,
+        "month": 120,
+        "year": 900,
+        "total": 2500,
+        "hold_unit": None,
+        "fail_next": False,
+    }
+    pending = []
+
+    def payload(unit):
+        if unit == "day":
+            bars = [bar(f"2026-10-{day:02d}", state["day"]) for day in range(1, 32)]
+        elif unit == "month":
+            bars = [bar("2026-09", 350), bar("2026-10", state["month"])]
+        elif unit == "year":
+            bars = [bar("2025", 800), bar("2026", state["year"])]
+        else:
+            raise AssertionError(f"unexpected unit: {unit}")
+        return dict(
+            unit=unit,
+            bars=bars,
+            total=dict(pv=state["total"], imp=100, exp=200),
+            since=20250101,
+        )
+
+    def route_request(route):
+        url = urlsplit(route.request.url)
+        if url.path == "/history":
+            route.fulfill(path=history_html)
+        elif url.path in ("/a.css", "/b.js"):
+            route.fulfill(path=WEB / url.path[1:])
+        elif url.path == "/api/status":
+            route.fulfill(json={"uiLang": "en"})
+        elif url.path == "/api/history/day":
+            route.fulfill(json={"valid": False})
+        elif url.path == "/api/history/bars":
+            unit = parse_qs(url.query)["unit"][0]
+            if state["fail_next"]:
+                state["fail_next"] = False
+                route.fulfill(status=500, body="busy")
+                return
+            data = payload(unit)
+            if state["hold_unit"] == unit:
+                pending.append((route, data))
+            else:
+                route.fulfill(json=data)
+        else:
+            route.abort()
+
+    page.clock.install()
+    page.route("http://127.0.0.1:8765/**", route_request)
+    page.add_init_script("""\
+        window.barReplies = 0;
+        const fetchOriginal = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await fetchOriginal(...args);
+            if (response.url.includes('/api/history/bars?') && response.ok) {
+                const json = response.json.bind(response);
+                response.json = async () => {
+                    const data = await json();
+                    setTimeout(() => window.barReplies++, 0);
+                    return data;
+                };
+            }
+            return response;
+        };
+    """)
+    page.goto("http://127.0.0.1:8765/history")
+
+    produced = page.locator("#kpis b").first
+    rects = page.locator("#cb rect")
+    expect(produced).to_have_text("10.0 kWh")
+
+    state["day"] = 18
+    with page.expect_request("**/api/history/bars?unit=day&n=31"):
+        page.clock.fast_forward(60_000)
+    expect(produced).to_have_text("18.0 kWh")
+
+    for label, key, expected_url, initial, updated in [
+        ("Months", "month", "**/api/history/bars?unit=month&n=24", 120, 128),
+        ("Years", "year", "**/api/history/bars?unit=year&n=40", 900, 908),
+        ("Total", "total", "**/api/history/bars?unit=day&n=40", 2500, 2508),
+    ]:
+        page.get_by_role("button", name=label, exact=True).click()
+        expect(produced).to_have_text(f"{initial:,.1f} kWh")
+        state[key] = updated
+        with page.expect_request(expected_url, timeout=2000):
+            page.clock.fast_forward(60_000)
+        expect(produced).to_have_text(f"{updated:,.1f} kWh")
+    print("PASS: Days, Months, Years and Total each auto-refresh on the 60 s timer.")
+
+    def wait_pending(expected):
+        for _ in range(50):
+            if len(pending) >= expected:
+                return
+            page.evaluate("0")
+        assert len(pending) == expected, f"expected {expected} pending request(s), got {len(pending)}"
+
+    # Single-flight: keep current chart visible while pending and avoid overlapping ticks.
+    page.get_by_role("button", name="Months", exact=True).click()
+    expect(produced).to_have_text("128.0 kWh")
+    state["month"] = 135
+    state["hold_unit"] = "month"
+    with page.expect_request("**/api/history/bars?unit=month&n=24"):
+        page.clock.fast_forward(60_000)
+    wait_pending(1)
+    assert len(pending) == 1
+    expect(produced).to_have_text("128.0 kWh")
+    assert rects.count() == 12
+    page.clock.fast_forward(60_000)
+    page.evaluate("0")
+    assert len(pending) == 1, f"expected single-flight auto-refresh, got {len(pending)} pending"
+    route, data = pending.pop()
+    route.fulfill(json=data)
+    expect(produced).to_have_text("135.0 kWh")
+
+    # Stale-response guard: late Months auto-refresh cannot overwrite Years.
+    state["month"] = 140
+    with page.expect_request("**/api/history/bars?unit=month&n=24"):
+        page.clock.fast_forward(60_000)
+    wait_pending(1)
+    assert len(pending) == 1
+    state["hold_unit"] = None
+    page.get_by_role("button", name="Years", exact=True).click()
+    expect(produced).to_have_text("908.0 kWh")
+    route, data = pending.pop()
+    replies = page.evaluate("window.barReplies")
+    route.fulfill(json=data)
+    page.wait_for_function("previous => window.barReplies > previous", arg=replies)
+    assert page.locator("#tabs .on").inner_text() == "Years"
+    expect(produced).to_have_text("908.0 kWh")
+
+    # Failed auto-refresh preserves existing chart and recovers on the next tick.
+    state["fail_next"] = True
+    state["year"] = 916
+    with page.expect_response("**/api/history/bars?unit=year&n=40") as resp_info:
+        page.clock.fast_forward(60_000)
+    assert resp_info.value.status == 500
+    page.evaluate("0")
+    expect(produced).to_have_text("908.0 kWh")
+    with page.expect_request("**/api/history/bars?unit=year&n=40"):
+        page.clock.fast_forward(60_000)
+    expect(produced).to_have_text("916.0 kWh")
+    print("PASS: single-flight, stale-response guard and error recovery work on non-Days tabs.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history-html", type=Path, default=WEB / "history.html")
@@ -212,6 +360,8 @@ if __name__ == "__main__":
                                              ignore_default_args=["--hide-scrollbars"])
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         test_history(page, args.history_html, args.screenshot)
+        refresh_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        test_active_tab_autorefresh(refresh_page, args.history_html)
         desktop = browser.new_page(viewport={"width": 1440, "height": 1000})
         test_energy_hover(desktop, args.history_html)
         phone = browser.new_page(viewport={"width": 390, "height": 720}, is_mobile=True, has_touch=True)
