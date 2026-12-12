@@ -213,7 +213,7 @@ function draw24(){
 
 const BSER=[['pv','var(--c-pv)','gen'],['house','var(--c-house)','use'],['imp','var(--c-imp)','imp'],['exp','var(--c-exp)','exp'],['chg','var(--c-chg)','chg'],['dis','var(--c-dis)','dis']];
 const hiddenB=new Set();
-let UNIT='day',BARS=null,barsRequest=0,WBS=0;
+let UNIT='day',BARS=null,barsRequest=0,barsInFlight=0,WBS=0;
 const barTip=$('barTip');
 function hideBarTip(){barTip.hidden=true;}
 function showBarTip(bar,tapY){
@@ -290,12 +290,20 @@ function drawBars(){
     k(T('self'),pv?num(Math.max(0,Math.min(100,100*(1-exp/pv))))+' %':'–');
   const s=String(BARS.since||'');$('since').textContent=s.length===8?T('since')(s.slice(6)+'.'+s.slice(4,6)+'.'+s.slice(0,4)):'';
 }
-async function loadBars(){
+async function loadBars(auto){
+  if(auto&&barsInFlight)return;
   const unit=UNIT,request=++barsRequest;
+  barsInFlight=request;
   const u=unit==='total'?'day':unit,n=unit==='day'?31:unit==='month'?24:40;
-  const bars=await(await fetch(`/api/history/bars?unit=${u}&n=${n}`)).json();
-  if(request!==barsRequest||unit!==UNIT)return;
-  BARS=bars;drawBars();
+  try{
+    const r=await fetch(`/api/history/bars?unit=${u}&n=${n}`);
+    if(!r.ok){await r.body?.cancel();return;}
+    const bars=await r.json();
+    if(request!==barsRequest||unit!==UNIT)return;
+    BARS=bars;drawBars();
+  }catch(_){}finally{
+    if(barsInFlight===request)barsInFlight=0;
+  }
 }
 async function load24(){
   D24=await(await fetch('/api/history/day')).json();
@@ -311,7 +319,7 @@ async function boot(){
   modeTabs();legend();tabs();await load24();await loadBars();
 }
 boot();
-setInterval(()=>{if(!document.hidden){load24();if(UNIT==='day')loadBars();}},60000);
+setInterval(()=>{if(!document.hidden){load24();loadBars(true);}},60000);
 $('cbw').onscroll=edgeB;
 let barPointerType;
 document.addEventListener('pointerdown',e=>{barPointerType=e.pointerType;},true);
