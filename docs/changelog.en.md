@@ -2,14 +2,20 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.5
+## New in v0.7.6
 
 ### Fixes
-- **Settings:** Saving is disabled until the configuration loads, so empty form fields cannot overwrite existing settings. ([#72](https://github.com/atomi23/hit-sunspec-proxy/pull/72))
-- **Diagnostic tools:** `sunspec_check --compare` ignores live readings from SunSpec Model 203 but still compares scale factors and the sensor name. ([#71](https://github.com/atomi23/hit-sunspec-proxy/pull/71))
+- **MQTT:** Battery values are republished after reconnecting, even if they have not changed. If publishing fails, it is retried in the next publish cycle. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
+- **History:** The active History view refreshes automatically every minute while the page is visible. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
 
 <details>
-<summary><b>Older versions</b> (v0.7.4 to v0.5.6)</summary>
+<summary><b>Older versions</b> (v0.7.5 to v0.5.6)</summary>
+
+### v0.7.5
+
+#### Fixes
+- **Settings:** Saving is disabled until the configuration loads, so empty form fields cannot overwrite existing settings. ([#72](https://github.com/atomi23/hit-sunspec-proxy/pull/72))
+- **Diagnostic tools:** `sunspec_check --compare` ignores live readings from SunSpec Model 203 but still compares scale factors and the sensor name. ([#71](https://github.com/atomi23/hit-sunspec-proxy/pull/71))
 
 ### v0.7.4
 
