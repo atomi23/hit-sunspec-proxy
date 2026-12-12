@@ -119,6 +119,7 @@ void onMessage(char *topic, byte *payload, unsigned int len) {
 // Akku: eigenes HA-Gerät, über den Proxy angebunden
 String topicBattery() { return String(local.mqttBase) + "/battery"; }
 bool batDiscSent = false;
+bool batStateSent = false;
 uint32_t batLastHit = 0, batLastCloud = 0;
 
 void publishBatDisc(const char *component, const char *objId, const char *name, const char *unit,
@@ -183,9 +184,7 @@ void publishBattery() {
   if (!local.mqttEnabled || !local.batEnabled || !mqtt.connected()) return;
   if (local.mqttDiscovery && !batDiscSent) sendBatDiscovery();
   const BatteryInfo b = BatteryData::snapshot();
-  if (b.hit.atMs == batLastHit && b.cloud.atMs == batLastCloud) return; // nichts Neues
-  batLastHit = b.hit.atMs;
-  batLastCloud = b.cloud.atMs;
+  if (batStateSent && b.hit.atMs == batLastHit && b.cloud.atMs == batLastCloud) return; // nichts Neues
   const uint32_t iv = uint32_t(max<uint16_t>(local.batCloudPollS, BAT_CLOUD_MIN_S)) * 1000UL;
   const BatteryMerged m = mergeBattery(b, millis(), iv);
   JsonDocument d;
@@ -213,7 +212,11 @@ void publishBattery() {
   if (d.size() == 0) return;
   String payload;
   serializeJson(d, payload);
-  mqtt.publish(topicBattery().c_str(), payload.c_str(), false);
+  if (mqtt.publish(topicBattery().c_str(), payload.c_str(), false)) {
+    batLastHit = b.hit.atMs;
+    batLastCloud = b.cloud.atMs;
+    batStateSent = true;
+  }
 }
 
 bool ensureConnected() {
@@ -245,6 +248,7 @@ bool ensureConnected() {
       mqtt.publish(topicAvail().c_str(), "online", true);
       discoverySent = false;
       batDiscSent = false;
+      batStateSent = false;
       sendDiscovery();
     }
     if (local.mqttIngestEnabled && local.mqttIngestTopic[0]) {
@@ -275,7 +279,7 @@ void applyConfig(const AppConfig &cfg) {
   local = cfg;
   discoverySent = false;
   batDiscSent = false;
-  batLastHit = batLastCloud = 0;
+  batStateSent = false;
   nextPub = 0;
   nextReconnect = 0;
   gLive.mqttOk = false;
