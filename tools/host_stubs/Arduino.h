@@ -1,6 +1,7 @@
 // Minimaler Arduino-Ersatz, damit Firmware-Module auf dem PC laufen (siehe tools/hitbus_rtu_test.cpp)
 #pragma once
 #include <algorithm>
+#include <math.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +13,9 @@
 
 using std::max;
 using std::min;
+using byte = uint8_t;
+
+enum HostRadix { HEX = 16 };
 
 inline size_t strlcpy(char *dst, const char *src, size_t n) {
   const size_t len = strlen(src);
@@ -29,6 +33,19 @@ struct String : std::string {
   using std::string::replace;
   String(const std::string &s) : std::string(s) {}
   String(std::string &&s) : std::string(std::move(s)) {}
+  String(uint32_t value, HostRadix) {
+    char buf[9];
+    snprintf(buf, sizeof(buf), "%x", unsigned(value));
+    assign(buf);
+  }
+  bool concat(const char *s) {
+    append(s);
+    return true;
+  }
+  String &operator=(const char *s) {
+    assign(s ? s : "");
+    return *this;
+  }
   String substring(size_t from, size_t to) const { return substr(from, to - from); }
   void replace(const char *from, const char *to) {
     const size_t fromLen = strlen(from), toLen = strlen(to);
@@ -65,6 +82,7 @@ inline HostSerial Serial;
 struct HostESP {
   unsigned restarts = 0;
   unsigned getFreeSketchSpace() const { return 0; }
+  uint64_t getEfuseMac() const { return 0; }
   void restart() { ++restarts; }
 };
 inline HostESP ESP;
