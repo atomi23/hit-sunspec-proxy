@@ -1,4 +1,4 @@
-// With Playwright and Chromium installed: node tools/setup_cloud_test.js [setup.html] [screenshot.png]
+// With Playwright and Chromium installed: node tools/setup_cloud_test.js [setup.html] [screenshot.png] [plant-edit.png]
 // Set CHROME_BIN to use a system Chrome instead of Playwright's Chromium.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -9,7 +9,7 @@ const { test } = require('node:test');
 const { chromium } = require('playwright');
 
 const web = join(__dirname, '../web');
-const [html = join(web, 'setup.html'), screenshot] = process.argv.slice(2);
+const [html = join(web, 'setup.html'), screenshot, plantEditScreenshot] = process.argv.slice(2);
 const config = {
   uiLang: 'en', hitHost: '192.168.1.23', hitPollMs: 1000, hitRtuBaud: 9600,
   cloudEnabled: true, batCloud: 1, cloudUser: 'test@example.invalid', batCloudAppId: 'test-app',
@@ -18,7 +18,7 @@ const hoy = { pending: false, ok: true, msg: 'Signed in, plant 12345', station: 
 const dyn = { pending: false, ok: true, msg: 'Connected to Dyness device' };
 
 test('Setup only shows an access result on the card that requested it', async t => {
-  const starts = [], polls = [];
+  const starts = [], polls = [], finishes = [];
   const results = new Map();
   let ready = false, rejectStart = false, expireResult = false;
   const server = createServer(async (req, res) => {
@@ -33,14 +33,21 @@ test('Setup only shows an access result on the card that requested it', async t 
       case 'GET /a.css': return send(readFileSync(join(web, 'a.css')), 'text/css');
       case 'GET /api/config': return json(config);
       case 'GET /api/status': return json({ ethOk: true, board: 'WT32-ETH01' });
-      case 'POST /api/cloud/test': {
+      case 'POST /api/cloud/test':
+      case 'POST /api/setup/finish': {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
-        const { kind } = JSON.parse(Buffer.concat(chunks));
+        const body = JSON.parse(Buffer.concat(chunks));
+        if (url.pathname === '/api/setup/finish') {
+          finishes.push(body);
+          return json({ ok: true });
+        }
+        const { kind, cloudStationId } = body;
         starts.push(kind);
         if (rejectStart) return json({ ok: false }, 409);
         const id = starts.length;
-        results.set(String(id), kind === 'hoymiles' ? hoy : dyn);
+        results.set(String(id), kind !== 'hoymiles' ? dyn : cloudStationId
+          ? { ...hoy, station: cloudStationId, msg: `Signed in, plant ${cloudStationId}` } : hoy);
         return json({ ok: true, pending: true, id });
       }
       case 'GET /api/cloud/test/result': {
@@ -116,4 +123,41 @@ test('Setup only shows an access result on the card that requested it', async t 
   assert.equal(await hoyMsg.textContent(), 'Access works (Signed in, plant 12345)');
   assert.equal(await page.locator('#cloudStationId').inputValue(), '12345');
   assert.deepEqual(polls.slice(pollsBefore), ['3', '4']);
+
+  await t.test('Expert Setup keeps and saves plant edits made during Test access', async () => {
+    await page.reload();
+    await page.locator('#m_pro').click();
+    for (const step of ['s_mode', 's_access', 's_feat', 's_inv']) {
+      await page.locator('#' + step).getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await page.locator('#cloudPass').fill('dummy-hoymiles');
+    await page.locator('#batCloudSecret').fill('dummy-dyness');
+    const station = page.locator('#cloudStationId');
+    const waitForTest = () => page.waitForFunction(() => !document.querySelector('#test_hoymiles').disabled);
+    assert.equal(await station.inputValue(), '');
+    await hoyButton.click();
+    await waitForTest();
+    assert.equal(await station.inputValue(), '12345', 'an unchanged blank plant must still be auto-filled');
+    assert.equal(await hoyMsg.textContent(), 'Access works (Signed in, plant 12345)');
+
+    await station.fill('11111');
+    const messageAfterEdit = await hoyMsg.textContent();
+    ready = false;
+    const pending = page.waitForResponse(r => r.url().includes('/api/cloud/test/result?'));
+    await hoyButton.click();
+    assert.equal((await (await pending).json()).pending, true);
+    await station.fill('22222');
+    ready = true;
+    await waitForTest();
+    if (plantEditScreenshot) await page.screenshot({ path: plantEditScreenshot });
+    const plantInField = await station.inputValue();
+    await page.locator('#s_data').getByRole('button', { name: 'Next', exact: true }).click();
+    const finish = page.waitForResponse(r => r.url().endsWith('/api/setup/finish'));
+    await page.locator('#s_done button[onclick="finish()"]').click();
+    await finish;
+    assert.deepEqual([plantInField, finishes[0]?.cloudStationId], ['22222', '22222'],
+      'the edited plant must remain in the field and be sent by Finish');
+    assert.equal(messageAfterEdit, '', 'editing tested inputs must clear previous feedback');
+    assert.equal(await hoyMsg.textContent(), '', 'stale access feedback must not be shown');
+  });
 });
