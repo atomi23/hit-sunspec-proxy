@@ -2,14 +2,20 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.6
+## Neu in v0.7.7
 
 ### Fehlerbehebungen
-- **MQTT:** Nach einem Verbindungsabbruch werden die Akkuwerte auch dann erneut gesendet, wenn sie sich nicht geändert haben. Schlägt die Veröffentlichung fehl, wird sie beim nächsten Sendeversuch wiederholt. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
-- **Verlauf:** Die aktive Verlaufsansicht aktualisiert sich jede Minute automatisch, solange die Seite sichtbar ist. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
+- **Einstellungen:** Änderungen während eines laufenden Speichervorgangs bleiben im Formular und werden als ungespeichert angezeigt. ([#77](https://github.com/atomi23/hit-sunspec-proxy/pull/77))
+- **Experten-Setup:** Das Ergebnis eines laufenden Hoymiles-Zugriffstests überschreibt keine Änderungen an der Plant-ID mehr. Beim Abschluss wird die bearbeitete ID übernommen. ([#78](https://github.com/atomi23/hit-sunspec-proxy/pull/78))
 
 <details>
-<summary><b>Ältere Versionen</b> (v0.7.5 bis v0.5.6)</summary>
+<summary><b>Ältere Versionen</b> (v0.7.6 bis v0.5.6)</summary>
+
+### v0.7.6
+
+#### Fehlerbehebungen
+- **MQTT:** Nach einem Verbindungsabbruch werden die Akkuwerte auch dann erneut gesendet, wenn sie sich nicht geändert haben. Schlägt die Veröffentlichung fehl, wird sie beim nächsten Sendeversuch wiederholt. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
+- **Verlauf:** Die aktive Verlaufsansicht aktualisiert sich jede Minute automatisch, solange die Seite sichtbar ist. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
 
 ### v0.7.5
 

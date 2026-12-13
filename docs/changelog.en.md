@@ -2,14 +2,20 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.6
+## New in v0.7.7
 
 ### Fixes
-- **MQTT:** Battery values are republished after reconnecting, even if they have not changed. If publishing fails, it is retried in the next publish cycle. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
-- **History:** The active History view refreshes automatically every minute while the page is visible. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
+- **Settings:** Edits made while saving stay in the form and are marked as unsaved. ([#77](https://github.com/atomi23/hit-sunspec-proxy/pull/77))
+- **Expert Setup:** A running Hoymiles access test no longer overwrites edits to the plant ID. Finishing setup submits the edited ID. ([#78](https://github.com/atomi23/hit-sunspec-proxy/pull/78))
 
 <details>
-<summary><b>Older versions</b> (v0.7.5 to v0.5.6)</summary>
+<summary><b>Older versions</b> (v0.7.6 to v0.5.6)</summary>
+
+### v0.7.6
+
+#### Fixes
+- **MQTT:** Battery values are republished after reconnecting, even if they have not changed. If publishing fails, it is retried in the next publish cycle. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
+- **History:** The active History view refreshes automatically every minute while the page is visible. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
 
 ### v0.7.5
 
