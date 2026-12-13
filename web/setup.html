@@ -265,6 +265,7 @@ en:{brand:'Setup',title:'Setup',sub:'A few questions, then the proxy runs. Every
  finTls:'For HTTPS without warnings, download the CA certificate under Network and access, check its fingerprint over a trusted connection and install it once as a trusted root. HTTP is initially available for setup.'}
 };
 let LANG='de',MODE='easy',C={},S={},step='s_mode';
+let hoyTestRevision=0;
 const T=(k,...a)=>{const v=(TXT[LANG]||TXT.de)[k];return typeof v==='function'?v(...a):v;};
 const $=id=>document.getElementById(id);
 const val=id=>$(id).value.trim();
@@ -282,7 +283,7 @@ function setLang(l){
   if(C.uiLang&&C.uiLang!==LANG){C.uiLang=LANG;post('/api/config',{uiLang:LANG,setupComplete:false});}
   paint();
 }
-function setMode(m){MODE=m;if(m==='easy')F.akku=true;paint();}
+function setMode(m){if(MODE!==m)invalidateHoyTest();MODE=m;if(m==='easy')F.akku=true;paint();}
 function featList(){
   $('featH').textContent=T(MODE==='pro'?'featHP':'featHE');$('featP').textContent=T(MODE==='pro'?'featPP':'featPE');
   $('featList').innerHTML=FEATS.filter(f=>MODE==='pro'||!f[2]).map(([k])=>MODE==='pro'
@@ -361,11 +362,18 @@ async function testHit(){
   }
   msg.innerHTML='<span class="bad">'+T('tTime')+'</span>';
 }
+function invalidateHoyTest(){
+  hoyTestRevision++;
+  $('msg_hoymiles').textContent='';
+}
+for(const id of ['cloudUser','cloudPass','cloudStationId'])$(id).addEventListener('input',invalidateHoyTest);
 async function cloudTest(kind){
   const hoy=$('test_hoymiles'),dyn=$('test_akku');
   if(hoy.disabled||dyn.disabled)return;
   const msg=$('msg_'+kind),esc=s=>String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-  const error=k=>{msg.innerHTML='<span class="bad">'+T(k)+'</span>';};
+  const revision=hoyTestRevision;
+  const current=()=>kind!=='hoymiles'||revision===hoyTestRevision;
+  const error=k=>{if(current())msg.innerHTML='<span class="bad">'+T(k)+'</span>';};
   const b=kind==='akku'?{kind,batCloud:1,batCloudAppId:val('batCloudAppId'),batCloudSecret:$('batCloudSecret').value,batCloudSn:val('batCloudSn')}
     :{kind,cloudUser:val('cloudUser'),cloudPass:$('cloudPass').value,cloudStationId:MODE==='pro'?val('cloudStationId'):''};
   hoy.disabled=dyn.disabled=true;
@@ -382,7 +390,8 @@ async function cloudTest(kind){
       if(!response?.ok)continue;
       const r=await response.json().catch(()=>null);
       if(r?.pending!==false)continue;
-      if(kind==='hoymiles'&&r.ok&&r.station)$('cloudStationId').value=r.station;
+      if(!current())return;
+      if(kind==='hoymiles'&&!b.cloudStationId&&r.ok&&r.station)$('cloudStationId').value=r.station;
       msg.innerHTML=r.ok?'<span class="ok">'+T('cOk')+'</span> ('+esc(r.msg)+')':'<span class="bad">'+T('cBad')+'</span> ('+esc(r.msg)+')';
       return;
     }
