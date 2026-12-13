@@ -586,7 +586,12 @@ function updateConfigActions(){
 }
 function configDraft(){
   const fields=document.querySelectorAll('#f [name], #f [data-knx], #displayDays input');
-  return JSON.stringify([...fields].map(el=>el.type==='checkbox'?el.checked:[el.value,el.validity.badInput]));
+  return new Map([...fields].map(el=>[el,el.type==='checkbox'?el.checked:JSON.stringify([el.value,el.validity.badInput])]));
+}
+function configEdits(savedDraft){
+  const edits=new Set();
+  if(savedDraft)for(const [el,value] of configDraft())if(value!==savedDraft.get(el))edits.add(el);
+  return edits;
 }
 async function configGet(url){
   const r=await fetch(url);
@@ -597,7 +602,6 @@ async function configGet(url){
 }
 async function load(savedDraft){
   if(CFG_LOADING||(CFG_SAVING&&savedDraft===undefined))return;
-  const hasNewEdits=()=>savedDraft!==undefined&&configDraft()!==savedDraft;
   CFG_LOADING=true;
   CFG_LOADED=false;
   updateConfigActions();
@@ -612,35 +616,31 @@ async function load(savedDraft){
       CFG_BOOTED=true;
     }
     const [c,meta]=await Promise.all([configGet('/api/config'),configGet('/api/knx/meta')]);
-    const newer=hasNewEdits();
-    if(newer){
-      savedKnxPa=c.knxPa??savedKnxPa;
-      syncFeat();
-    }else{
-      populateConfig(c,meta);
-      if(savedDraft===undefined)saveMessage.textContent='';
-    }
+    const edits=configEdits(savedDraft);
+    populateConfig(c,meta,edits);
+    if(savedDraft===undefined)saveMessage.textContent='';
     CFG_LOADED=true;
-    return newer;
+    return edits.size>0;
   }catch(e){
     error.hidden=retry.hidden=false;
-    return hasNewEdits();
+    return configEdits(savedDraft).size>0;
   }finally{
     CFG_LOADING=false;
     loading.hidden=true;
     updateConfigActions();
   }
 }
-function populateConfig(c,meta){
+function populateConfig(c,meta,edits){
   const f=document.getElementById('f');
-  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el||edits.has(el))continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
   if(probeTarget&&probeFields.some((field,i)=>field.value!==probeTarget[i]))clearProbe();
-  savedKnxPa=knxPa.value;
+  savedKnxPa=c.knxPa??savedKnxPa;
   document.querySelectorAll('.has-code').forEach(e=>e.classList.toggle('hide',!!c.ownPassOnly));
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
-  renderDisplayWeek(c.displayWeek||[]);
+  if(![...edits].some(el=>displayWeek.contains(el)))renderDisplayWeek(c.displayWeek||[]);
   fetch('/api/status').then(r=>r.json()).then(j=>{document.getElementById('bleLedBox').hidden=!j.hasBleLed;}).catch(()=>{});
-  renderKnx(meta.points||[], c.knxCh||[]); syncFeat(); refresh(); route(); loadTls(); batBox();
+  if(![...edits].some(el=>el.dataset.knx))renderKnx(meta.points||[], c.knxCh||[]);
+  syncFeat(); refresh(); route(); loadTls(); batBox();
 }
 async function batBox(){
   const box=document.getElementById('batBox');if(!box||!document.getElementById('akku').classList.contains('show'))return;

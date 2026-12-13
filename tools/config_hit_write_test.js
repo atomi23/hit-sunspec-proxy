@@ -188,7 +188,10 @@ for (const [endpoint, lang] of [['config', 'de'], ['knx/meta', 'en']]) {
 
 for (const editDuring of ['POST', 'refresh']) {
   test(`Settings preserves newer edits during Save ${editDuring}`, async t => {
-    const config = { deviceName: 'Original proxy' };
+    const config = {
+      deviceName: 'Original proxy', hitWriteEnabled: true, sunspecWriteToHit: true,
+      apcEnabled: false, apcPwrLmtPct10: 1000,
+    };
     const posts = [];
     const server = createServer((req, res) => {
       const asset = req.method === 'GET' && assets[req.url];
@@ -212,13 +215,17 @@ for (const editDuring of ['POST', 'refresh']) {
       const { pathname } = new URL(route.request().url());
       if (pathname === '/api/config' && route.request().method() === 'POST') {
         const body = route.request().postDataJSON();
-        posts.push(body.deviceName);
+        posts.push({ name: body.deviceName, enabled: body.apcEnabled, limit: body.apcPwrLmtPct10 });
         if (editDuring === 'POST' && posts.length === 1) await held;
         Object.assign(config, body);
         return route.fulfill({ json: { ok: true } });
       }
       if (pathname === '/api/config') {
-        if (editDuring === 'refresh' && posts.length === 1 && !doneHolding) await held;
+        if (editDuring === 'refresh' && posts.length === 1 && !doneHolding) {
+          await held;
+          // A forwarded 40% SunSpec limit changes the server's APC settings after the POST.
+          Object.assign(config, { apcEnabled: true, apcPwrLmtPct10: 400 });
+        }
         return route.fulfill({ json: config });
       }
       if (pathname === '/api/status') return route.fulfill({ json: { setupComplete: true, uiLang: 'en' } });
@@ -245,18 +252,23 @@ for (const editDuring of ['POST', 'refresh']) {
     await page.locator('#configLoading').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !document.querySelector('[onclick="save()"]').disabled);
     if (editDuring === 'POST' && saveEditScreenshot) await page.screenshot({ path: saveEditScreenshot, fullPage: true });
-    t.diagnostic(`POSTed: ${posts.join(', ')} | Form: ${await name.inputValue()} | Status: ${await page.locator('#saved').textContent()}`);
+    t.diagnostic(`POSTed: ${posts.map(p => p.name).join(', ')} | Form: ${await name.inputValue()} | Status: ${await page.locator('#saved').textContent()}`);
     assert.equal(await name.inputValue(), 'Garage proxy', 'a completed save must not overwrite a newer edit');
     assert.equal(actionsDisabled, true, 'Save and Discard must not overlap an in-flight save');
     assert.equal(await page.locator('#saved').textContent(), 'Newer changes are not saved');
-    assert.deepEqual(posts, ['Kitchen proxy']);
+    const first = { name: 'Kitchen proxy', enabled: false, limit: 1000 };
+    assert.deepEqual(posts, [first]);
 
     await save.click();
     await page.waitForFunction(() => document.getElementById('saved').textContent === 'Saved');
-    assert.deepEqual(posts, ['Kitchen proxy', 'Garage proxy']);
+    const second = {
+      name: 'Garage proxy', enabled: editDuring === 'refresh',
+      limit: editDuring === 'refresh' ? 400 : 1000,
+    };
+    assert.deepEqual(posts, [first, second], 'the next POST must use the refreshed SunSpec APC limit');
     await name.fill('Unsaved draft');
     await discard.click();
     await page.waitForFunction(() => document.querySelector('[name="deviceName"]').value === 'Garage proxy');
-    assert.deepEqual(posts, ['Kitchen proxy', 'Garage proxy']);
+    assert.deepEqual(posts, [first, second]);
   });
 }
