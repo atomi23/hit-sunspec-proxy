@@ -1,4 +1,4 @@
-// With Playwright and Chromium installed: node tools/config_hit_write_test.js [config.html] [failure.png] [loading.png]
+// With Playwright and Chromium installed: node tools/config_hit_write_test.js [config.html] [failure.png] [loading.png] [save-edit.png]
 // Set CHROME_BIN to use a system Chrome instead of Playwright's Chromium.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -9,7 +9,7 @@ const { test } = require('node:test');
 const { chromium } = require('playwright');
 
 const web = join(__dirname, '../web');
-const [html = join(web, 'config.html'), screenshot, loadingScreenshot] = process.argv.slice(2);
+const [html = join(web, 'config.html'), screenshot, loadingScreenshot, saveEditScreenshot] = process.argv.slice(2);
 const assets = {
   '/config': ['text/html; charset=utf-8', readFileSync(html)],
   '/a.css': ['text/css', readFileSync(join(web, 'a.css'))],
@@ -183,5 +183,92 @@ for (const [endpoint, lang] of [['config', 'de'], ['knx/meta', 'en']]) {
     assert.equal(posts[0].pathname, '/api/config');
     assert.equal(posts[0].body.apcPwrLmtPct10, 500);
     for (const [key, value] of Object.entries(untouched)) assert.deepEqual(posts[0].body[key], value, key);
+  });
+}
+
+for (const editDuring of ['POST', 'refresh']) {
+  test(`Settings preserves newer edits during Save ${editDuring}`, async t => {
+    const config = {
+      deviceName: 'Original proxy', hitWriteEnabled: true, sunspecWriteToHit: true,
+      apcEnabled: false, apcPwrLmtPct10: 1000,
+    };
+    const posts = [];
+    const server = createServer((req, res) => {
+      const asset = req.method === 'GET' && assets[req.url];
+      res.writeHead(asset ? 200 : 404, asset ? { 'Content-Type': asset[0] } : {});
+      res.end(asset ? asset[1] : undefined);
+    });
+    server.listen(0, '127.0.0.1');
+    t.after(() => new Promise(resolve => {
+      server.close(resolve);
+      server.closeAllConnections();
+    }));
+    await once(server, 'listening');
+    const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+    page.setDefaultTimeout(5000);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    let doneHolding = false;
+    await page.route('**/api/**', async route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/config' && route.request().method() === 'POST') {
+        const body = route.request().postDataJSON();
+        posts.push({ name: body.deviceName, enabled: body.apcEnabled, limit: body.apcPwrLmtPct10 });
+        if (editDuring === 'POST' && posts.length === 1) await held;
+        Object.assign(config, body);
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (pathname === '/api/config') {
+        if (editDuring === 'refresh' && posts.length === 1 && !doneHolding) {
+          await held;
+          // A forwarded 40% SunSpec limit changes the server's APC settings after the POST.
+          Object.assign(config, { apcEnabled: true, apcPwrLmtPct10: 400 });
+        }
+        return route.fulfill({ json: config });
+      }
+      if (pathname === '/api/status') return route.fulfill({ json: { setupComplete: true, uiLang: 'en' } });
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}/config#netz`);
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const discard = page.getByRole('button', { name: 'Discard changes', exact: true });
+    const name = page.locator('[name="deviceName"]');
+    await page.locator('#configLoading').waitFor({ state: 'hidden' });
+    assert.equal(await name.inputValue(), 'Original proxy');
+    await name.fill('Kitchen proxy');
+    const pending = page.waitForRequest(req =>
+      new URL(req.url()).pathname === '/api/config' && req.method() === (editDuring === 'POST' ? 'POST' : 'GET'));
+    await save.click();
+    await pending;
+    await name.fill('Garage proxy');
+    const actionsDisabled = await save.isDisabled() && await discard.isDisabled();
+    const refreshed = page.waitForResponse(res =>
+      new URL(res.url()).pathname === '/api/config' && res.request().method() === 'GET');
+    doneHolding = true;
+    release();
+    await refreshed;
+    await page.locator('#configLoading').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => !document.querySelector('[onclick="save()"]').disabled);
+    if (editDuring === 'POST' && saveEditScreenshot) await page.screenshot({ path: saveEditScreenshot, fullPage: true });
+    t.diagnostic(`POSTed: ${posts.map(p => p.name).join(', ')} | Form: ${await name.inputValue()} | Status: ${await page.locator('#saved').textContent()}`);
+    assert.equal(await name.inputValue(), 'Garage proxy', 'a completed save must not overwrite a newer edit');
+    assert.equal(actionsDisabled, true, 'Save and Discard must not overlap an in-flight save');
+    assert.equal(await page.locator('#saved').textContent(), 'Newer changes are not saved');
+    const first = { name: 'Kitchen proxy', enabled: false, limit: 1000 };
+    assert.deepEqual(posts, [first]);
+
+    await save.click();
+    await page.waitForFunction(() => document.getElementById('saved').textContent === 'Saved');
+    const second = {
+      name: 'Garage proxy', enabled: editDuring === 'refresh',
+      limit: editDuring === 'refresh' ? 400 : 1000,
+    };
+    assert.deepEqual(posts, [first, second], 'the next POST must use the refreshed SunSpec APC limit');
+    await name.fill('Unsaved draft');
+    await discard.click();
+    await page.waitForFunction(() => document.querySelector('[name="deviceName"]').value === 'Garage proxy');
+    assert.deepEqual(posts, [first, second]);
   });
 }

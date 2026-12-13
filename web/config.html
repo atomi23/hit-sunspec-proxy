@@ -577,7 +577,22 @@ function collectDisplayWeek(){
     return {enabled:enabled.checked,start:minutes(start),end:minutes(end)};
   });
 }
-let CFG_LOADING=false,CFG_BOOTED=false;
+let CFG_LOADING=false,CFG_BOOTED=false,CFG_SAVING=false;
+const configActions=document.querySelectorAll('[data-config-action]');
+const saveMessage=document.getElementById('saved');
+let saveMessageTimer;
+function updateConfigActions(){
+  configActions.forEach(b=>b.disabled=!CFG_LOADED||CFG_LOADING||CFG_SAVING);
+}
+function configDraft(){
+  const fields=document.querySelectorAll('#f [name], #f [data-knx], #displayDays input');
+  return new Map([...fields].map(el=>[el,el.type==='checkbox'?el.checked:JSON.stringify([el.value,el.validity.badInput])]));
+}
+function configEdits(savedDraft){
+  const edits=new Set();
+  if(savedDraft)for(const [el,value] of configDraft())if(value!==savedDraft.get(el))edits.add(el);
+  return edits;
+}
 async function configGet(url){
   const r=await fetch(url);
   if(!r.ok)throw new Error();
@@ -585,13 +600,12 @@ async function configGet(url){
   if(!data||typeof data!=='object'||Array.isArray(data))throw new Error();
   return data;
 }
-async function load(){
-  if(CFG_LOADING)return;
+async function load(savedDraft){
+  if(CFG_LOADING||(CFG_SAVING&&savedDraft===undefined))return;
   CFG_LOADING=true;
   CFG_LOADED=false;
-  const buttons=document.querySelectorAll('[data-config-action]');
+  updateConfigActions();
   const loading=document.getElementById('configLoading'),error=document.getElementById('configLoadError'),retry=document.getElementById('configRetry');
-  buttons.forEach(b=>b.disabled=true);
   loading.hidden=false;
   error.hidden=retry.hidden=true;
   try{
@@ -602,26 +616,31 @@ async function load(){
       CFG_BOOTED=true;
     }
     const [c,meta]=await Promise.all([configGet('/api/config'),configGet('/api/knx/meta')]);
-    populateConfig(c,meta);
+    const edits=configEdits(savedDraft);
+    populateConfig(c,meta,edits);
+    if(savedDraft===undefined)saveMessage.textContent='';
     CFG_LOADED=true;
-    buttons.forEach(b=>b.disabled=false);
+    return edits.size>0;
   }catch(e){
     error.hidden=retry.hidden=false;
+    return configEdits(savedDraft).size>0;
   }finally{
     CFG_LOADING=false;
     loading.hidden=true;
+    updateConfigActions();
   }
 }
-function populateConfig(c,meta){
+function populateConfig(c,meta,edits){
   const f=document.getElementById('f');
-  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el||edits.has(el))continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
   if(probeTarget&&probeFields.some((field,i)=>field.value!==probeTarget[i]))clearProbe();
-  savedKnxPa=knxPa.value;
+  savedKnxPa=c.knxPa??savedKnxPa;
   document.querySelectorAll('.has-code').forEach(e=>e.classList.toggle('hide',!!c.ownPassOnly));
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
-  renderDisplayWeek(c.displayWeek||[]);
+  if(![...edits].some(el=>displayWeek.contains(el)))renderDisplayWeek(c.displayWeek||[]);
   fetch('/api/status').then(r=>r.json()).then(j=>{document.getElementById('bleLedBox').hidden=!j.hasBleLed;}).catch(()=>{});
-  renderKnx(meta.points||[], c.knxCh||[]); syncFeat(); refresh(); route(); loadTls(); batBox();
+  if(![...edits].some(el=>el.dataset.knx))renderKnx(meta.points||[], c.knxCh||[]);
+  syncFeat(); refresh(); route(); loadTls(); batBox();
 }
 async function batBox(){
   const box=document.getElementById('batBox');if(!box||!document.getElementById('akku').classList.contains('show'))return;
@@ -686,9 +705,11 @@ async function tlsSelf(){
   const r=await fetch('/api/tls/self',{method:'POST'}).catch(()=>null);
   if(r&&r.ok){tlsMsg(uiText('Wird erzeugt, HTTPS startet neu…',"Generating certificate. Restarting HTTPS…"),true);setTimeout(()=>location.reload(),5000);}else tlsMsg(uiText('Fehler',"Error"),false);
 }
-async function save(){if(!CFG_LOADED)return false;
+async function save(){if(!CFG_LOADED||CFG_SAVING)return false;
 const f=document.getElementById('f');const body={};
-const m=document.getElementById('saved');
+const m=saveMessage;
+clearTimeout(saveMessageTimer);
+m.textContent='';
 if(!knxCheckPa()){
   m.textContent=uiText('Ungültige physische KNX-Sendeadresse','Invalid physical KNX source address');
   m.style.color='var(--fault)';
@@ -703,10 +724,21 @@ if(scheduleToggle.checked){
 [...f.elements].forEach(el=>{if(!el.name||el.dataset.knx)return;if(el.type==='checkbox')body[el.name]=el.checked;else if(el.type==='number')body[el.name]=Number(el.value);else body[el.name]=el.value;});
 body.knxCh=collectKnx();
 body.displayWeek=collectDisplayWeek();
-let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
-m.textContent=ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");m.style.color=ok?'var(--acc)':'var(--fault)';
-if(ok){setTimeout(()=>m.textContent='',2500);load();}
-return ok;}
+const savedDraft=configDraft();
+CFG_SAVING=true;
+updateConfigActions();
+try{
+  let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
+  const newer=ok&&await load(savedDraft);
+  m.textContent=newer?uiText('Neuere Änderungen sind nicht gespeichert','Newer changes are not saved'):
+    ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");
+  m.style.color=ok&&!newer?'var(--acc)':'var(--fault)';
+  if(ok&&!newer)saveMessageTimer=setTimeout(()=>m.textContent='',2500);
+  return ok;
+}finally{
+  CFG_SAVING=false;
+  updateConfigActions();
+}}
 async function poll(){await fetch('/api/poll',{method:'POST'});refresh();}
 async function newCode(){
   if(!confirm(uiText('Neuen Zugangscode erzeugen? Der alte Code gilt dann nicht mehr. Der neue steht auf dem Display.',"Generate a new access code? The old code will stop working. Read the new code from the display.")))return;
