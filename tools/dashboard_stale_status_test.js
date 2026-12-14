@@ -72,6 +72,48 @@ function deferred() {
   return { promise, resolve };
 }
 
+test('Live distinguishes a missing HIT response from a fresh or previous one', async t => {
+  let status = statusPayload(0, { hitOk: false, lastHitAgeMs: null, dataOrigin: 'NONE' });
+  const server = createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/api/status') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(status));
+    }
+    const asset = req.method === 'GET' && assets[req.url];
+    res.writeHead(asset ? 200 : 404, asset ? { 'Content-Type': asset[0] } : {});
+    res.end(asset ? asset[1] : undefined);
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  }));
+  await once(server, 'listening');
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction(() => document.getElementById('dHit').textContent === 'no response');
+  const age = page.locator('#age');
+  assert.equal(await age.textContent(), 'No HIT response yet');
+
+  status.uiLang = 'de';
+  await page.evaluate(() => refresh());
+  assert.equal(await age.textContent(), 'Noch keine Antwort vom HIT');
+
+  status = statusPayload(900);
+  await page.evaluate(() => refresh());
+  assert.equal(await age.textContent(), 'Last HIT response 0 s ago');
+
+  status.hitOk = false;
+  status.lastHitAgeMs = 31000;
+  await page.evaluate(() => refresh());
+  assert.equal(await page.locator('#dHit').textContent(), 'no response');
+  assert.equal(await age.textContent(), 'Last HIT response 31 s ago');
+});
+
 test('late older /api/status response does not overwrite newer Live telemetry', async t => {
   let statusCount = 0;
   const req2Started = deferred();
