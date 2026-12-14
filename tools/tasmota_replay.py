@@ -260,6 +260,51 @@ void runProbeFailedKeepsMeter() {
          "probe fail", sunspec.maxDelay, gateway.maxDelay);
 }
 
+void runProbeReplacementFreshSnapshot() {
+  config.tasmotaEnabled = true;
+  config.tasmotaPollMs = 60000;
+  strlcpy(config.tasmotaHost, "198.51.100.1", sizeof(config.tasmotaHost));
+  config.uiLang = UiLang::En;
+  TasmotaClient::begin(config);
+  WebConfig::probeLock = xSemaphoreCreateMutex();
+
+  loop();
+  finishHttp(false);
+  loop();
+  assert(gLive.tasmotaOk && gLive.tasmotaTotalKwh == 123.25 && gLive.tasmotaExportKwh == 67.5);
+  assert(!strcmp(gLive.tasmotaMeterId, "1234"));
+
+  responseBody = R"({"StatusSNS":{"Time":"2026-12-14T09:00:00","SML":{"Power":789}}})";
+  WebConfig::probeReq = config;
+  strlcpy(WebConfig::probeReq.tasmotaHost, "198.51.100.44", sizeof(WebConfig::probeReq.tasmotaHost));
+  WebConfig::probeState = WebConfig::ProbeState::Queued;
+  loop();
+  loop();
+  finishHttp(false);
+  loop();
+  const auto &result = WebConfig::probeResult;
+  printf("replacement  probe: %ld W / %.2f in / %.2f out kWh / sensor '%s' / meter '%s'\n",
+         long(gLive.tasmotaPowerW), gLive.tasmotaTotalKwh, gLive.tasmotaExportKwh,
+         gLive.tasmotaSensorKey, gLive.tasmotaMeterId);
+  assert(WebConfig::probeState == WebConfig::ProbeState::Done);
+  assert(result.find("\"ok\":true") != String::npos);
+  assert(saves == 1 && !strcmp(config.tasmotaHost, "198.51.100.44"));
+  assert(gLive.tasmotaOk && gLive.tasmotaPowerW == 789 && !strcmp(gLive.tasmotaSensorKey, "SML"));
+  assert(gLive.tasmotaTotalKwh == 0 && gLive.tasmotaExportKwh == 0 && !gLive.tasmotaMeterId[0]);
+  assert(result.find("123.25") == String::npos && result.find("67.5") == String::npos &&
+         result.find("1234") == String::npos);
+  assert(result.find("\"e_in\":0") != String::npos && result.find("\"e_out\":0") != String::npos);
+
+  TasmotaClient::pollNow();
+  loop();
+  finishHttp(false);
+  loop();
+  assert(requests == 3 && gLive.tasmotaOk && gLive.tasmotaPowerW == 789);
+  assert(gLive.tasmotaTotalKwh == 0 && gLive.tasmotaExportKwh == 0 && !gLive.tasmotaMeterId[0]);
+  printf("replacement  poll:  %ld W / %.2f in / %.2f out kWh, old meter's counters and ID not carried over\n",
+         long(gLive.tasmotaPowerW), gLive.tasmotaTotalKwh, gLive.tasmotaExportKwh);
+}
+
 bool runEnergyFormats() {
   const struct {
     const char *name;
@@ -297,6 +342,10 @@ int main(int argc, char **argv) {
   const std::string scenario = argv[1];
 #if ASYNC
   if (scenario == "energy formats") return runEnergyFormats() ? 0 : 1;
+  if (scenario == "probe replacement fresh snapshot") {
+    runProbeReplacementFreshSnapshot();
+    return 0;
+  }
   if (scenario == "probe failed keeps meter") {
     runProbeFailedKeepsMeter();
     return 0;
@@ -404,6 +453,7 @@ def replay(tree, json_include, tmp, baseline=False):
     if not baseline:
         subprocess.run([str(exe), "disable in-flight silent"], check=True, timeout=10)
         subprocess.run([str(exe), "probe failed keeps meter"], check=True, timeout=10)
+        subprocess.run([str(exe), "probe replacement fresh snapshot"], check=True, timeout=10)
         subprocess.run([str(exe), "energy formats"], check=True, timeout=10)
 
 
