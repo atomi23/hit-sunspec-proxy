@@ -837,7 +837,9 @@ void begin() {
     doc["wMaxLimPct"] = gLive.wMaxLimPct;
     doc["wMaxLimEna"] = gLive.wMaxLimEna;
     doc["lastWriteNote"] = DebugLog::lastNote();
-    doc["lastHitAgeMs"] = gLive.lastHitMs ? (millis() - gLive.lastHitMs) : 0;
+    const uint32_t lastHitMs = gLive.lastHitMs;
+    if (lastHitMs) doc["lastHitAgeMs"] = millis() - lastHitMs;
+    else doc["lastHitAgeMs"] = nullptr;
     doc["status"] = gLive.status;
     doc["version"] = PROXY_VERSION;
     doc["uiLang"] = uiLangCode(c.uiLang);
