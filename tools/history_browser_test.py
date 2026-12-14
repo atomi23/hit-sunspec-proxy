@@ -16,6 +16,61 @@ def bar(key, pv):
     return dict(k=key, pv=pv, house=pv / 2, imp=2, exp=3, chg=4, dis=5)
 
 
+def test_energy_after_day_failure(page, history_html, screenshot):
+    day = dict(valid=True, end=1793448000, step=300, pv=[900, 1200],
+               grid=[200, -100], house=[1100, 1000], bat=[0, -100])
+    bars = dict(unit="day", bars=[bar(f"2026-10-{d:02d}", 6.5 + d / 2)
+                                for d in range(16, 31)], since=20261016)
+    day_requests = bars_requests = 0
+    errors = []
+
+    def route_request(route):
+        nonlocal day_requests, bars_requests
+        path = urlsplit(route.request.url).path
+        if path == "/history":
+            route.fulfill(path=history_html)
+        elif path in ("/a.css", "/b.js"):
+            route.fulfill(path=WEB / path[1:])
+        elif path == "/api/status":
+            route.fulfill(json={"uiLang": "en"})
+        elif path == "/api/history/day":
+            day_requests += 1
+            if day_requests == 1:
+                route.abort("connectionreset")
+            else:
+                route.fulfill(json=day)
+        elif path == "/api/history/bars":
+            bars_requests += 1
+            route.fulfill(json=bars)
+        else:
+            route.abort()
+
+    page.clock.install()
+    page.on("pageerror", errors.append)
+    page.route("http://127.0.0.1:8765/**", route_request)
+    with page.expect_event("requestfailed", lambda req: req.url.endswith("/api/history/day")):
+        page.goto("http://127.0.0.1:8765/history")
+
+    produced = page.locator("#kpis b").first
+    try:
+        expect(produced).to_have_text("21.5 kWh", timeout=2000)
+        expect(page.locator("#cb rect")).to_have_count(90)
+        expect(page.locator("#c24 text")).to_have_text("Could not load the last 24 hours.")
+    finally:
+        print(f"After interrupted /day: {bars_requests} /bars requests")
+        if screenshot:
+            page.screenshot(path=screenshot, full_page=True)
+    assert day_requests == bars_requests == 1
+    assert not errors, errors
+    print("PASS: energy renders 21.5 kWh after the initial /day request is interrupted.")
+
+    page.clock.fast_forward(60_000)
+    expect(page.locator("#c24 path.ln")).to_have_count(6)
+    assert day_requests == 2
+    assert not errors, errors
+    print("PASS: the 24-hour power chart recovers on the next refresh.")
+
+
 def test_history(page, history_html, screenshot):
     rows = {
         "day": [bar(f"2026-10-{day:02d}", 10) for day in range(1, 32)],
@@ -354,10 +409,14 @@ if __name__ == "__main__":
     parser.add_argument("--history-html", type=Path, default=WEB / "history.html")
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--tap-screenshot", type=Path)
+    parser.add_argument("--day-failure-screenshot", type=Path)
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=which("google-chrome"), channel="chrome",
                                              ignore_default_args=["--hide-scrollbars"])
+        recovery_page = browser.new_page(viewport={"width": 1200, "height": 1000})
+        test_energy_after_day_failure(recovery_page, args.history_html, args.day_failure_screenshot)
+        recovery_page.close()
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         test_history(page, args.history_html, args.screenshot)
         refresh_page = browser.new_page(viewport={"width": 1440, "height": 1000})
