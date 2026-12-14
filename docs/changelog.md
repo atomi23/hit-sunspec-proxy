@@ -2,14 +2,21 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.7
+## Neu in v0.7.8
 
 ### Fehlerbehebungen
-- **Einstellungen:** Änderungen während eines laufenden Speichervorgangs bleiben im Formular und werden als ungespeichert angezeigt. ([#77](https://github.com/atomi23/hit-sunspec-proxy/pull/77))
-- **Experten-Setup:** Das Ergebnis eines laufenden Hoymiles-Zugriffstests überschreibt keine Änderungen an der Plant-ID mehr. Beim Abschluss wird die bearbeitete ID übernommen. ([#78](https://github.com/atomi23/hit-sunspec-proxy/pull/78))
+- **Tasmota-Zähler:** Nach einem Zählerwechsel werden nur die Daten des neuen Zählers angezeigt. Fehlende Bezugs- und Einspeisewerte oder die Zählernummer werden nicht vom alten Zähler übernommen. ([#80](https://github.com/atomi23/hit-sunspec-proxy/pull/80))
+- **Verlauf:** Das Energiediagramm lädt unabhängig von der 24-Stunden-Anfrage, auch wenn diese fehlschlägt. ([#81](https://github.com/atomi23/hit-sunspec-proxy/pull/81))
+- **Live-Ansicht:** Vor der ersten Antwort steht „Noch keine Antwort vom HIT“ statt einer irreführenden Altersangabe von 0 s. ([#82](https://github.com/atomi23/hit-sunspec-proxy/pull/82))
 
 <details>
-<summary><b>Ältere Versionen</b> (v0.7.6 bis v0.5.6)</summary>
+<summary><b>Ältere Versionen</b> (v0.7.7 bis v0.5.6)</summary>
+
+### v0.7.7
+
+#### Fehlerbehebungen
+- **Einstellungen:** Änderungen während eines laufenden Speichervorgangs bleiben im Formular und werden als ungespeichert angezeigt. ([#77](https://github.com/atomi23/hit-sunspec-proxy/pull/77))
+- **Experten-Setup:** Das Ergebnis eines laufenden Hoymiles-Zugriffstests überschreibt keine Änderungen an der Plant-ID mehr. Beim Abschluss wird die bearbeitete ID übernommen. ([#78](https://github.com/atomi23/hit-sunspec-proxy/pull/78))
 
 ### v0.7.6
 
