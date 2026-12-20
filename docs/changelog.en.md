@@ -2,15 +2,20 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.8
+## New in v0.7.9
 
 ### Fixes
+- **History:** The power (kW) and energy (kWh) axes now show enough decimal places to distinguish adjacent labels at small intervals. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
+
+<details>
+<summary><b>Older versions</b> (v0.7.8 to v0.5.6)</summary>
+
+### v0.7.8
+
+#### Fixes
 - **Tasmota meter:** After replacing a meter, only the new meter's data is shown. Missing import and export readings or a missing meter ID are not carried over from the old meter. ([#80](https://github.com/atomi23/hit-sunspec-proxy/pull/80))
 - **History:** The energy chart loads independently of the 24-hour request, even if that request fails. ([#81](https://github.com/atomi23/hit-sunspec-proxy/pull/81))
 - **Live view:** Before the first reply, the view shows “No HIT response yet” instead of a misleading response age of 0 s. ([#82](https://github.com/atomi23/hit-sunspec-proxy/pull/82))
-
-<details>
-<summary><b>Older versions</b> (v0.7.7 to v0.5.6)</summary>
 
 ### v0.7.7
 

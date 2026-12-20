@@ -2,15 +2,20 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.8
+## Neu in v0.7.9
 
 ### Fehlerbehebungen
+- **Verlauf:** Die Achsen für Leistung (kW) und Energie (kWh) zeigen bei kleinen Schrittweiten genügend Nachkommastellen, damit benachbarte Werte unterscheidbar bleiben. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
+
+<details>
+<summary><b>Ältere Versionen</b> (v0.7.8 bis v0.5.6)</summary>
+
+### v0.7.8
+
+#### Fehlerbehebungen
 - **Tasmota-Zähler:** Nach einem Zählerwechsel werden nur die Daten des neuen Zählers angezeigt. Fehlende Bezugs- und Einspeisewerte oder die Zählernummer werden nicht vom alten Zähler übernommen. ([#80](https://github.com/atomi23/hit-sunspec-proxy/pull/80))
 - **Verlauf:** Das Energiediagramm lädt unabhängig von der 24-Stunden-Anfrage, auch wenn diese fehlschlägt. ([#81](https://github.com/atomi23/hit-sunspec-proxy/pull/81))
 - **Live-Ansicht:** Vor der ersten Antwort steht „Noch keine Antwort vom HIT“ statt einer irreführenden Altersangabe von 0 s. ([#82](https://github.com/atomi23/hit-sunspec-proxy/pull/82))
-
-<details>
-<summary><b>Ältere Versionen</b> (v0.7.7 bis v0.5.6)</summary>
 
 ### v0.7.7
 
