@@ -61,6 +61,10 @@ Tipp auf einen anderen Balken wechselt die Anzeige; ein Tipp daneben, Scrollen o
 des Diagramms blendet sie aus. Mit der Maus genügt es, den Zeiger über den Balken zu halten.
 Die Verlaufsdaten lassen sich als CSV herunterladen.
 
+Beide Diagramme laden unabhängig voneinander. Solange die Seite sichtbar ist, fragt sie jede
+Minute die 24-Stunden-Kurve und die ausgewählte Energieansicht neu ab. Die Achsen passen die
+Zahl der Nachkommastellen an die Schrittweite an, etwa bei 0,02 kW oder 0,02 kWh.
+
 ![Verlauf](screenshots/history.jpg)
 
 ![Verlauf, helles Design](screenshots/history-light.jpg)

@@ -60,6 +60,10 @@ in kWh, usually above the bar. Tapping another bar switches the tooltip; tapping
 or redrawing the chart hides it. With a mouse, hover over the bar to see the same information.
 History data can be downloaded as CSV.
 
+The charts load independently. While the page is visible, it requests fresh data for the
+24-hour curve and the selected energy view every minute. Axis labels use enough decimal
+places to distinguish small steps such as 0.02 kW or 0.02 kWh.
+
 ![History](screenshots/history.jpg)
 
 ![History, light design](screenshots/history-light.jpg)
