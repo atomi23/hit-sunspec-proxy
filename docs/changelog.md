@@ -2,13 +2,18 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.9
+## Neu in v0.7.10
 
 ### Fehlerbehebungen
-- **Verlauf:** Die Achsen für Leistung (kW) und Energie (kWh) zeigen bei kleinen Schrittweiten genügend Nachkommastellen, damit benachbarte Werte unterscheidbar bleiben. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
+- **Weboberfläche bleibt erreichbar:** Hing der Webserver oder der HTTPS-Proxy, lief SunSpec weiter, die Seiten waren aber nicht mehr zu öffnen, bis man das Gerät vom Strom nahm. Ein Selbsttest fragt jetzt alle 30 s Port 80 über 127.0.0.1 ab und startet das Gerät nach rund 2 Minuten ohne Antwort neu. Hängt nur Port 443, leitet Port 80 sofort nicht mehr auf HTTPS um; nach 10 Minuten startet das Gerät ebenfalls neu. Jeder Neustart durch den Selbsttest steht mit Grund im Systemprotokoll.
 
 <details>
-<summary><b>Ältere Versionen</b> (v0.7.8 bis v0.5.6)</summary>
+<summary><b>Ältere Versionen</b> (v0.7.9 bis v0.5.6)</summary>
+
+### v0.7.9
+
+#### Fehlerbehebungen
+- **Verlauf:** Die Achsen für Leistung (kW) und Energie (kWh) zeigen bei kleinen Schrittweiten genügend Nachkommastellen, damit benachbarte Werte unterscheidbar bleiben. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
 
 ### v0.7.8
 

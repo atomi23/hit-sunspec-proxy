@@ -2,13 +2,18 @@
 
 [Deutsch](./changelog.md) · **English** · [Back to overview](../README.en.md)
 
-## New in v0.7.9
+## New in v0.7.10
 
 ### Fixes
-- **History:** The power (kW) and energy (kWh) axes now show enough decimal places to distinguish adjacent labels at small intervals. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
+- **Web UI stays reachable:** If the web server or the HTTPS proxy hung, SunSpec kept running but the pages would not open until the device was power-cycled. A self-test now queries port 80 via 127.0.0.1 every 30 s and restarts the device after about 2 minutes without an answer. If only port 443 hangs, port 80 stops redirecting to HTTPS at once; after 10 minutes the device restarts as well. Every restart by the self-test is logged with its reason in the system log.
 
 <details>
-<summary><b>Older versions</b> (v0.7.8 to v0.5.6)</summary>
+<summary><b>Older versions</b> (v0.7.9 to v0.5.6)</summary>
+
+### v0.7.9
+
+#### Fixes
+- **History:** The power (kW) and energy (kWh) axes now show enough decimal places to distinguish adjacent labels at small intervals. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
 
 ### v0.7.8
 
