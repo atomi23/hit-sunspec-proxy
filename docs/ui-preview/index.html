@@ -231,7 +231,7 @@ const TX={
    lim:'Begrenzung',limOn:'aktiv',limOff:'keine',limVal:'Grenzwert',noWrite:'Consolinno hat noch nichts geschrieben.',
    tasOff:'Kein Tasmota-Zähler verbunden. Einrichten unter Datenquellen, Tasmota-Zähler.',power:'Leistung',
    src:'Quelle',srcN:'HIT direkt',srcM:'MQTT',srcC:'Hoymiles-Cloud',srcD:'Demo',srcX:'keine',
-   age:s=>'Letzte Antwort vom HIT vor '+s+' s',net:'Netzwerk',hems:'Consolinno',mqin:'MQTT-Eingang',
+   age:s=>'Letzte Antwort vom HIT vor '+s+' s',ageUnknown:'Noch keine Antwort vom HIT',net:'Netzwerk',hems:'Consolinno',mqin:'MQTT-Eingang',
    today:'Ertrag gesamt',flow:'Energiefluss zwischen PV, Akku, HIT, Netz und Haus'},
  en:{live:'Live',demo:'Demo data',port:'Modbus port 1502',pv:'Solar power',bat:'Battery',grid:'Grid',house:'Home',
    calc:'from solar, battery and grid',strings:'PV strings',phases:'Grid per phase',meters:'Meters and battery',
@@ -243,7 +243,7 @@ const TX={
    lim:'Limit',limOn:'active',limOff:'none',limVal:'Setpoint',noWrite:'Consolinno has not written anything yet.',
    tasOff:'No Tasmota meter connected. Set it up under Data sources, Tasmota meter.',power:'Power',
    src:'Source',srcN:'HIT direct',srcM:'MQTT',srcC:'Hoymiles cloud',srcD:'Demo',srcX:'none',
-   age:s=>'Last HIT response '+s+' s ago',net:'Network',hems:'Consolinno',mqin:'MQTT input',
+   age:s=>'Last HIT response '+s+' s ago',ageUnknown:'No HIT response yet',net:'Network',hems:'Consolinno',mqin:'MQTT input',
    today:'Total yield',flow:'Energy flow between solar, battery, HIT, grid and home'}
 };
 const T=k=>(TX[LANG]||TX.de)[k];
@@ -329,7 +329,7 @@ async function refresh(){
     $('tTas').innerHTML=rows([[T('power'),`<span style="color:${gridFill(tp)}">${(tp<0?'−':'')+num(Math.abs(tp))} W</span>`],[T('eimp'),num(s.tasmotaTotalKwh,2)+' kWh'],[T('eexp'),num(s.tasmotaExportKwh,2)+' kWh']]);
     $('nTas').textContent=s.tasmotaSensorKey||'';
   }else{$('tTas').innerHTML='';$('nTas').textContent=T('tasOff');}
-  $('age').textContent=T('age')(Math.floor((s.lastHitAgeMs||0)/1000));
+  $('age').textContent=typeof s.lastHitAgeMs==='number'?T('age')(Math.floor(s.lastHitAgeMs/1000)):T('ageUnknown');
 }
 refresh();setInterval(()=>{if(!document.hidden)refresh();},2000);
 </script></body></html>
