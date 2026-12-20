@@ -348,6 +348,17 @@ void enforceAccess(AppConfig &c) {
   else if (c.setupComplete) strlcpy(c.wifiPass, c.webPass, sizeof(c.wifiPass));
 }
 
+bool validateKnxPa(AsyncWebServerRequest *req, JsonObjectConst o, const AppConfig &c) {
+  const JsonVariantConst enable = o["knxEnabled"];
+  const JsonVariantConst value = o["knxPa"];
+  if (enable.isUnbound() && value.isUnbound()) return true;
+  const bool enabled = enable.isNull() ? c.knxEnabled : enable.as<bool>();
+  const JsonString pa = value.isUnbound() ? JsonString(c.knxPa) : value.as<JsonString>();
+  if (KnxIp::sourceAddressUpdateAllowed(pa.c_str(), pa.size(), c.knxPa, enabled)) return true;
+  req->send(400, "application/json", "{\"ok\":false,\"error\":\"knxPa\"}");
+  return false;
+}
+
 void applyJson(JsonObjectConst o, AppConfig &c) {
   if (!o["useEthernet"].isNull()) c.useEthernet = o["useEthernet"];
   if (!o["wifiEnabled"].isNull()) c.wifiEnabled = o["wifiEnabled"];
@@ -745,7 +756,9 @@ void begin() {
                 req->send(400, "application/json", "{\"ok\":false,\"error\":\"password\"}");
                 return;
               }
-              applyJson(doc.as<JsonObjectConst>(), c);
+              const auto settings = doc.as<JsonObjectConst>();
+              if (!validateKnxPa(req, settings, c)) return;
+              applyJson(settings, c);
               c.setupComplete = true;
               enforceAccess(c);
               c.sunspecPort = c.sunspecPort ? c.sunspecPort : 1502;
@@ -826,7 +839,9 @@ void begin() {
     doc["wMaxLimPct"] = gLive.wMaxLimPct;
     doc["wMaxLimEna"] = gLive.wMaxLimEna;
     doc["lastWriteNote"] = DebugLog::lastNote();
-    doc["lastHitAgeMs"] = gLive.lastHitMs ? (millis() - gLive.lastHitMs) : 0;
+    const uint32_t lastHitMs = gLive.lastHitMs;
+    if (lastHitMs) doc["lastHitAgeMs"] = millis() - lastHitMs;
+    else doc["lastHitAgeMs"] = nullptr;
     doc["status"] = gLive.status;
     doc["version"] = PROXY_VERSION;
     doc["uiLang"] = uiLangCode(c.uiLang);
@@ -1080,7 +1095,9 @@ void begin() {
                 return;
               }
               auto &c = ConfigStore::get();
-              applyJson(doc.as<JsonObjectConst>(), c);
+              const auto settings = doc.as<JsonObjectConst>();
+              if (!validateKnxPa(req, settings, c)) return;
+              applyJson(settings, c);
               // Speichern = Setup erledigt (QR-Screen aus), außer explizit false
               if (doc["setupComplete"].isNull()) c.setupComplete = true;
               enforceAccess(c);
@@ -1151,22 +1168,19 @@ void begin() {
 
   server.on("/api/screen", HTTP_GET, [](AsyncWebServerRequest *req) {
     if (!requireAuth(req)) return;
-    size_t len = 0;
-    int w = 0, h = 0;
-    const uint8_t *fb = StatusDisplay::frame(len, w, h);
-    if (!fb) {
+    const auto frame = StatusDisplay::frame();
+    if (!frame.data) {
       req->send(503, "text/plain", "kein Bildpuffer");
       return;
     }
-    auto *r = req->beginResponse("application/octet-stream", len,
-                                 [fb, len](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
+    auto *r = req->beginResponse("application/octet-stream", frame.size,
+                                 [fb = frame.data, len = frame.size](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
                                    size_t n = min(maxLen, len - index);
-                                   memcpy(buf, fb + index, n);
-                                   if (index + n >= len) StatusDisplay::frameDone();
+                                   memcpy(buf, fb.get() + index, n);
                                    return n;
                                  });
-    r->addHeader("X-Width", String(w));
-    r->addHeader("X-Height", String(h));
+    r->addHeader("X-Width", String(frame.width));
+    r->addHeader("X-Height", String(frame.height));
     r->addHeader("Cache-Control", "no-store");
     req->send(r);
   });
@@ -1240,14 +1254,31 @@ void begin() {
               t = ConfigStore::get();
               applyJson(in.as<JsonObjectConst>(), t);
               const bool bat = !strcmp(in["kind"] | "", "akku");
-              HoyCloud::startTest(bat ? HoyCloud::Test::Battery : HoyCloud::Test::Hoymiles, t);
-              req->send(200, "application/json", "{\"ok\":true,\"pending\":true}");
+              const uint32_t id = HoyCloud::startTest(bat ? HoyCloud::Test::Battery : HoyCloud::Test::Hoymiles, t);
+              if (!id) {
+                req->send(409, "application/json", "{\"ok\":false}");
+                return;
+              }
+              JsonDocument out;
+              out["ok"] = true;
+              out["pending"] = true;
+              out["id"] = id;
+              String s; serializeJson(out, s);
+              req->send(200, "application/json", s);
             });
 
   server.on("/api/cloud/test/result", HTTP_GET, [](AsyncWebServerRequest *req) {
     if (!requireAuth(req)) return;
+    const String param = req->hasParam("id") ? req->getParam("id")->value() : String();
+    const auto id = param.length() && param.length() <= 10 &&
+                    strspn(param.c_str(), "0123456789") == param.length()
+                    ? strtoull(param.c_str(), nullptr, 10) : 0;
     String msg, station;
-    const uint8_t st = HoyCloud::testState(msg, station);
+    const uint8_t st = id <= UINT32_MAX ? HoyCloud::testState(id, msg, station) : 0;
+    if (!st) {
+      req->send(404, "application/json", "{\"ok\":false}");
+      return;
+    }
     JsonDocument out;
     out["pending"] = st == 1;
     out["ok"] = st == 2;

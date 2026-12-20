@@ -167,9 +167,6 @@ namespace SunSpecServer {
 
 void rebuildMap() {
   SunSpecMap::build(holding, REGS, gLive, local);
-  // Control-Werte nach Rebuild wieder setzen
-  holding[M123 + OFF_WMAX] = gLive.wMaxLimPct ? gLive.wMaxLimPct : 10000;
-  holding[M123 + OFF_WMAX_ENA] = gLive.wMaxLimEna ? 1 : 0;
   gLive.lastMapMs = millis();
 }
 

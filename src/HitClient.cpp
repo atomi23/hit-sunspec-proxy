@@ -249,7 +249,7 @@ bool doDemo() {
   gLive.batW = int32_t(400 * sinf(t / 17.0f));
   gLive.batV = 51.2f;
   gLive.batA = gLive.batW / gLive.batV;
-  gLive.gridW = int32_t(gLive.pvW + gLive.batW - 1200);
+  gLive.gridW = 1200 - gLive.pvW - gLive.batW;
   gLive.gridW1 = gLive.gridW / 3;
   gLive.gridW2 = gLive.gridW / 3;
   gLive.gridW3 = gLive.gridW - gLive.gridW1 - gLive.gridW2;

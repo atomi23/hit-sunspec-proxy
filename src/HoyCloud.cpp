@@ -326,6 +326,7 @@ void step();
 // Test der Zugangsdaten aus dem Einrichtungsassistenten
 HoyCloud::Test testKind = HoyCloud::Test::None;
 AppConfig testCfg;
+uint32_t testId = 0;
 uint8_t testSt = 0;
 char testMsg[96] = "", testStation[24] = "";
 
@@ -411,22 +412,30 @@ bool pollNow() {
   return fetchRealtime();
 }
 
-void startTest(Test kind, const AppConfig &cfg) {
-  if (!cfgLock) return;
+uint32_t startTest(Test kind, const AppConfig &cfg) {
+  if (!cfgLock || kind == Test::None) return 0;
   xSemaphoreTake(cfgLock, portMAX_DELAY);
-  testCfg = cfg;
-  testKind = kind;
-  testSt = 1;
-  testMsg[0] = testStation[0] = 0;
+  uint32_t id = 0;
+  if (testSt != 1) {
+    if (++testId == 0) ++testId;
+    id = testId;
+    testCfg = cfg;
+    testKind = kind;
+    testSt = 1;
+    testMsg[0] = testStation[0] = 0;
+  }
   xSemaphoreGive(cfgLock);
+  return id;
 }
 
-uint8_t testState(String &msg, String &station) {
-  if (!cfgLock) return 0;
+uint8_t testState(uint32_t id, String &msg, String &station) {
+  if (!cfgLock || !id) return 0;
   xSemaphoreTake(cfgLock, portMAX_DELAY);
-  msg = testMsg;
-  station = testStation;
-  const uint8_t s = testSt;
+  const uint8_t s = id == testId ? testSt : 0;
+  if (s) {
+    msg = testMsg;
+    station = testStation;
+  }
   xSemaphoreGive(cfgLock);
   return s;
 }

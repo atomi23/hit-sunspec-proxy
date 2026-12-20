@@ -12,12 +12,19 @@ import sys
 import time
 
 
-def read_holding(host: str, port: int, unit: int, addr: int, qty: int, timeout: float) -> list[int]:
-    with socket.create_connection((host, port), timeout=timeout) as s:
-        s.settimeout(timeout)
+def read_holding(host: str, port: int, unit: int, addr: int, qty: int, deadline: float) -> list[int]:
+    def remaining() -> float:
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError("timed out")
+        return seconds
+
+    with socket.create_connection((host, port), timeout=remaining()) as s:
+        s.settimeout(remaining())
         s.sendall(struct.pack(">HHHBBHH", 1, 0, 6, unit, 3, addr, qty))
         hdr = b""
         while len(hdr) < 9:
+            s.settimeout(remaining())
             chunk = s.recv(9 - len(hdr))
             if not chunk:
                 raise ConnectionError("getrennt")
@@ -27,6 +34,7 @@ def read_holding(host: str, port: int, unit: int, addr: int, qty: int, timeout: 
         n = hdr[8]
         data = b""
         while len(data) < n:
+            s.settimeout(remaining())
             chunk = s.recv(n - len(data))
             if not chunk:
                 raise ConnectionError("getrennt")
@@ -44,20 +52,19 @@ def main() -> int:
     ap.add_argument("--slow", type=float, default=500, help="Antworten über dieser Zeit (ms) einzeln melden")
     a = ap.parse_args()
 
-    end = time.time() + a.secs
+    last = time.monotonic()
+    end = last + a.secs
     ok = fail = 0
     m_ok = m_fail = 0
-    last = time.time()
     worst = 0.0
-    while time.time() < end:
-        t = time.time()
+    while (t := time.monotonic()) < end:
         try:
-            regs = read_holding(a.host, a.port, a.unit, 40000, 2, 5)
+            regs = read_holding(a.host, a.port, a.unit, 40000, 2, min(t + 5, end))
             if regs != [0x5375, 0x6E53]:
                 raise ValueError(f"keine SunSpec-Kennung: {regs}")
             ok += 1
             m_ok += 1
-            ms = (time.time() - t) * 1000
+            ms = (time.monotonic() - t) * 1000
             worst = max(worst, ms)
             if ms > a.slow:
                 print(time.strftime("%H:%M:%S"), f"langsam {ms:.0f} ms", flush=True)
@@ -65,10 +72,13 @@ def main() -> int:
             fail += 1
             m_fail += 1
             print(time.strftime("%H:%M:%S"), "FEHLER", type(e).__name__, e, flush=True)
-        if time.time() - last >= 60:
+        now = time.monotonic()
+        if now - last >= 60:
             print(f"{time.strftime('%H:%M:%S')} Modbus ok {m_ok} Fehler {m_fail} langsamste {worst:.0f} ms", flush=True)
-            last, m_ok, m_fail, worst = time.time(), 0, 0, 0.0
-        time.sleep(max(0.0, a.every - (time.time() - t)))
+            last, m_ok, m_fail, worst = now, 0, 0, 0.0
+        delay = min(t + a.every, end) - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
     print(f"--- Modbus {a.host}:{a.port}: {ok} ok, {fail} Fehler")
     return 1 if fail else 0
 

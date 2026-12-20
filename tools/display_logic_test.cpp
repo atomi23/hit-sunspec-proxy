@@ -1,3 +1,4 @@
+#include "DisplayFrame.h"
 #include "DisplaySchedule.h"
 #include "KnxDisplayTelegram.h"
 #include "LotusLantern.h"
@@ -145,6 +146,34 @@ static void testLotusLantern() {
   assert(!memcmp(c, bri, CMD_LEN));
 }
 
+static void testDisplayFrame() {
+  DisplayFrameBuffer buffer;
+  const uint8_t first[] = {0xf8, 0x00, 0x07, 0xe0};
+  const uint8_t second[] = {0x00, 0x1f, 0xff, 0xff};
+  int allocations = 0;
+  auto allocate = [&](size_t size) {
+    ++allocations;
+    return std::shared_ptr<uint8_t>(new uint8_t[size], std::default_delete<uint8_t[]>());
+  };
+
+  assert(!buffer.snapshot().data);
+  buffer.publish(first, 2, 1, allocate);
+  auto slow = buffer.snapshot();
+  uint8_t received[sizeof(first)]{};
+  memcpy(received, slow.data.get(), 2);
+  buffer.publish(second, 2, 1, allocate);
+  auto fast = buffer.snapshot();
+  assert(fast.size == sizeof(second) && fast.width == 2 && fast.height == 1);
+  assert(!memcmp(fast.data.get(), second, fast.size));
+  buffer.publish(first, 2, 1, [](size_t) { return std::shared_ptr<uint8_t>{}; });
+  assert(buffer.snapshot().data == fast.data);
+  fast = {};
+  buffer.publish(second, 2, 1, allocate);
+  assert(allocations == 2);
+  memcpy(received + 2, slow.data.get() + 2, 2);
+  assert(!memcmp(received, first, sizeof(first)));
+}
+
 int main() {
   testGroupWrite();
   testBrightness();
@@ -152,4 +181,5 @@ int main() {
   testWeek();
   testOverride();
   testTelegram();
+  testDisplayFrame();
 }

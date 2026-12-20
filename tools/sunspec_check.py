@@ -7,12 +7,17 @@
 import argparse
 import socket
 import struct
+from itertools import zip_longest
 
 BASES = (0, 40000, 50000)
 NAMES = {1: "Common", 103: "Inverter 3ph", 120: "Nameplate", 121: "Settings", 122: "Status",
-         123: "Controls", 124: "Storage", 160: "MPPT", 201: "Meter 1ph"}
+         123: "Controls", 124: "Storage", 160: "MPPT", 201: "Meter 1ph", 203: "Meter 3ph"}
 # Felder, die je nach Live-Wert schwanken, beim Vergleich nur informativ
-LIVE_OFFSETS = {103: range(0, 50), 124: range(6, 10), 160: range(10, 88), 201: range(0, 50)}
+LIVE_OFFSETS = {103: range(0, 50), 124: range(6, 10), 160: range(10, 88), 201: range(0, 50),
+                # Model 203: Messwerte und Zähler, Skalierungsfaktoren und Name bleiben statisch
+                203: {*range(0, 4), *range(5, 9), *range(10, 14), 15, *range(17, 21),
+                      *range(22, 26), *range(27, 31), *range(32, 36), *range(37, 45),
+                      *range(46, 54)}}
 
 
 class Client:
@@ -119,9 +124,16 @@ def main():
             if o1 != o2:
                 print(f"  Model {mid}: Offset {o1} vs {o2}  <-- Registerverschiebung")
                 diffs += 1
+            if len(b1) != len(b2):
+                print(f"  Model {mid}: Länge {len(b1)} vs {len(b2)}")
+                diffs += 1
             live = LIVE_OFFSETS.get(mid, ())
-            for i, (x, y) in enumerate(zip(b1, b2)):
-                if x != y and i not in live:
+            for i, (x, y) in enumerate(zip_longest(b1, b2)):
+                if x is None or y is None:
+                    print(f"  Model {mid} +{i + 2}: "
+                          f"{x if x is not None else 'fehlt'} vs {y if y is not None else 'fehlt'}")
+                    diffs += 1
+                elif x != y and i not in live:
                     print(f"  Model {mid} +{i + 2}: {x} vs {y}")
                     diffs += 1
         print("  identisch" if diffs == 0 else f"  {diffs} Abweichung(en)")

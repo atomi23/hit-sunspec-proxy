@@ -4,6 +4,7 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="color-scheme" content="dark"/><title>Config · HIT Proxy</title>
 <link rel="stylesheet" href="/a.css"/>
+<style>button[data-config-action]:disabled{opacity:.5;cursor:default;filter:none}</style>
 </head><body><div class="app">
 <aside class="side">
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M18 6 10 18h6l-2 8 8-12h-6z" style="fill:var(--bg)"/></svg><div><b>HIT-Proxy</b><span data-en="SunSpec for Consolinno">SunSpec für Consolinno</span></div></div>
@@ -175,7 +176,7 @@ und steht dann auf dem Display; wer mit dem alten Code angemeldet ist, muss sich
 <label><input name="apcEnabled" type="checkbox"/> <span data-en="Active power control (APC, reg. 279)">Wirkleistungsbegrenzung APC (Reg. 279)</span></label>
 <label data-en="APC limit in 0.1% (reg. 280, 1000 = 100%)">APC-Grenze in 0,1 % (Reg. 280, 1000 = 100 %)</label><input name="apcPwrLmtPct10" type="number" min="0" max="1000"/>
 <p class="hint" data-en="Everything is off by default. Registers 279/280 are in the grid protection range (101 to 299). The ESP uses only FC16 in this range because, according to Hoymiles, FC6 resets all grid protection values to their factory defaults. A Consolinno limit (Model 123) affects APC only, not the battery.">Alles standardmäßig aus. 279/280 liegen im Netzschutz-Bereich 101 bis 299: Der ESP schreibt dort nur mit FC16, weil ein FC6-Befehl laut Hoymiles alle Netzschutz-Werte auf Werkseinstellung setzt. Eine Consolinno-Begrenzung (Model 123) geht nur auf APC, nicht auf den Akku.</p>
-<button class="sec" type="button" onclick="applyCtrl()" data-en="Write to the HIT now">Jetzt an HIT schreiben</button>
+<button class="sec" type="button" onclick="applyCtrl()" data-config-action disabled data-en="Write to the HIT now">Jetzt an HIT schreiben</button>
 </div>
 <div class="card" id="tasmota" data-sub="Optionaler Netzzähler mit Tasmota-Lesekopf." data-en-sub="Optional grid meter with a Tasmota optical reader."><strong data-en="Tasmota meter">Tasmota-Zähler</strong>
 <label><input name="tasmotaEnabled" type="checkbox"/> <span data-en="Enabled">aktiv</span></label>
@@ -188,7 +189,7 @@ und steht dann auf dem Display; wer mit dem alten Code angemeldet ist, muss sich
 <label data-en="Password (optional)">Passwort (optional)</label><input name="tasmotaPass" type="password" placeholder="leer = unverändert" data-en-placeholder="Blank = unchanged"/>
 <p class="hint" data-en="The E320 reports totals only (power / E_in / E_out), not individual phases. Meter emulation adds three-phase SunSpec Model 203. Power per phase is approximately one third of the total; voltages come from the HIT.">E320 liefert nur die Summe (Power / E_in / E_out), keine Phasen.
 Meter-Spoof hängt SunSpec Model 203 (3ph) an; Phasenleistung ≈ Summe/3, Spannungen vom HIT.</p>
-<button class="sec" type="button" onclick="probeTas()" style="margin-top:10px" data-en="Read Tasmota now">One-Click: Tasmota auslesen</button>
+<button class="sec" id="probeTasBtn" type="button" onclick="probeTas()" style="margin-top:10px" data-en="Read Tasmota now">One-Click: Tasmota auslesen</button>
 <div id="probeBox"><div id="probeSum"></div><pre id="probeRaw"></pre></div>
 </div>
 <div class="card" id="mqtt" data-sub="Messwerte per MQTT an Home Assistant, optional auch als Datenquelle." data-en-sub="Send measurements to Home Assistant over MQTT, optionally also using it as a data source."><strong>Home Assistant</strong>
@@ -266,8 +267,13 @@ Danach Speichern.</span></p>
 </div>
 </form>
 <div class="row">
-<button type="button" onclick="save()" data-en="Save">Speichern</button>
-<button class="sec" type="button" onclick="load()" data-en="Discard changes">Änderungen verwerfen</button>
+<button type="button" onclick="save()" data-config-action disabled data-en="Save">Speichern</button>
+<button class="sec" type="button" onclick="load()" data-config-action disabled data-en="Discard changes">Änderungen verwerfen</button>
+<span class="meta" role="status">
+<span id="configLoading" data-en="Loading settings…">Einstellungen werden geladen…</span>
+<span id="configLoadError" class="bad" hidden data-en="Could not load settings.">Einstellungen konnten nicht geladen werden.</span>
+</span>
+<button class="sec" id="configRetry" type="button" onclick="load()" hidden data-en="Retry">Erneut versuchen</button>
 <span class="meta" id="saved"></span>
 </div>
 </main></div>
@@ -296,6 +302,17 @@ function knxLabel(m){return uiText(m.label,m.labelEn||m.label);}
 const knxEsc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
 function gaParse(s){const m=/^\s*(\d{1,2})\/(\d)\/(\d{1,3})\s*$/.exec(String(s||''));if(!m)return -1;
   const a=+m[1],b=+m[2],c=+m[3];return(a>31||b>7||c>255)?-1:(a<<11)|(b<<8)|c;}
+const knxPa=document.querySelector('[name=knxPa]');
+const knxEnabled=document.querySelector('[name=knxEnabled]');
+let savedKnxPa=knxPa.value;
+function knxCheckPa(){
+  const m=/^(\d+)\.(\d+)\.(\d+)$/.exec(knxPa.value);
+  const bad=(knxEnabled.checked||knxPa.value!==savedKnxPa)&&knxPa.value!==''&&
+    (knxPa.value.length>15||!m||+m[1]>15||+m[2]>15||+m[3]>255);
+  knxPa.classList.toggle('bad-ga',bad);
+  knxPa.title=bad?uiText('Ungültig, Format Bereich.Linie.Teilnehmer (0-15.0-15.0-255)','Invalid. Use area.line.device (0-15.0-15.0-255).'):'';
+  return !bad;
+}
 const gaStr=n=>`${n>>11}/${(n>>8)&7}/${n&255}`;
 function knxEl(k,i){return document.querySelector(`#knxBody [data-knx=${k}][data-i="${i}"]`);}
 function renderKnx(meta,ch){
@@ -320,6 +337,7 @@ function renderKnx(meta,ch){
 }
 // Markiert ungültige, fehlende und doppelte Adressen und zählt aktive Zeilen je Gruppe.
 function knxCheck(){
+  knxCheckPa();
   const rows=[...document.querySelectorAll('#knxBody tr[data-row]')];
   const seen={};
   rows.forEach(r=>{const n=gaParse(r.querySelector('[data-knx=g]').value);
@@ -340,6 +358,7 @@ function knxCheck(){
     gr.querySelector('span').textContent=uiText(`${on} von ${all} aktiv`,`${on} of ${all} enabled`);
   });
 }
+knxPa.addEventListener('input',knxCheck);
 {const kb=document.getElementById('knxBody');
  if(kb)['input','change'].forEach(ev=>kb.addEventListener(ev,e=>{const t=e.target;
    // erste gültige Adresse in einer leeren Zeile setzt den Haken einmalig mit
@@ -484,6 +503,7 @@ function syncFeat(){
   const F=formFeat();
   document.querySelectorAll('[data-feat]').forEach(cb=>{cb.checked=F[FEAT_KEY[cb.dataset.feat]];});
   navFeat(F,HAS_DISPLAY);
+  knxCheckPa();
 }
 document.querySelectorAll('[data-feat]').forEach(cb=>cb.addEventListener('change',()=>{
   const f=document.getElementById('f'),k=cb.dataset.feat;
@@ -506,11 +526,18 @@ function route(){
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
-async function drawScreen(){
+let screenPending=false,screenRefreshQueued=false;
+async function drawScreen(explicit=false){
   const card=document.getElementById('display');
   if(!card||!card.classList.contains('show')||document.hidden)return;
+  if(screenPending){
+    if(explicit)screenRefreshQueued=true;
+    return;
+  }
+  screenPending=true;
   try{
-    const r=await fetch('/api/screen',{cache:'no-store'});if(!r.ok)return;
+    const r=await fetch('/api/screen',{cache:'no-store'});
+    if(!r.ok){await r.body?.cancel();return;}
     const w=Number(r.headers.get('X-Width'))||480,h=Number(r.headers.get('X-Height'))||222;
     const b=new Uint8Array(await r.arrayBuffer());
     const cv=document.getElementById('scr');if(cv.width!==w){cv.width=w;cv.height=h;}
@@ -518,12 +545,15 @@ async function drawScreen(){
     for(let i=0,j=0;i+1<b.length;i+=2,j+=4){const v=(b[i]<<8)|b[i+1];
       d[j]=((v>>11)&31)*255/31;d[j+1]=((v>>5)&63)*255/63;d[j+2]=(v&31)*255/31;d[j+3]=255;}
     ctx.putImageData(img,0,0);
-  }catch(e){}
+  }catch(e){}finally{
+    screenPending=false;
+    if(screenRefreshQueued){screenRefreshQueued=false;drawScreen();}
+  }
 }
 setInterval(drawScreen,2000);
-window.addEventListener('hashchange',drawScreen);
+window.addEventListener('hashchange',()=>drawScreen(true));
 document.getElementById('scr').addEventListener('click',async()=>{
-  await fetch('/api/display/tap',{method:'POST'});setTimeout(drawScreen,400);});
+  await fetch('/api/display/tap',{method:'POST'});setTimeout(()=>drawScreen(true),400);});
 const scheduleToggle=document.getElementById('f').elements.namedItem('displayScheduleEnabled');
 const displayWeek=document.getElementById('displayWeek');
 function showDisplayWeek(){displayWeek.hidden=!scheduleToggle.checked;}
@@ -547,15 +577,70 @@ function collectDisplayWeek(){
     return {enabled:enabled.checked,start:minutes(start),end:minutes(end)};
   });
 }
-async function load(){
-  const [c,meta]=await Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/knx/meta').then(r=>r.json())]);
+let CFG_LOADING=false,CFG_BOOTED=false,CFG_SAVING=false;
+const configActions=document.querySelectorAll('[data-config-action]');
+const saveMessage=document.getElementById('saved');
+let saveMessageTimer;
+function updateConfigActions(){
+  configActions.forEach(b=>b.disabled=!CFG_LOADED||CFG_LOADING||CFG_SAVING);
+}
+function configDraft(){
+  const fields=document.querySelectorAll('#f [name], #f [data-knx], #displayDays input');
+  return new Map([...fields].map(el=>[el,el.type==='checkbox'?el.checked:JSON.stringify([el.value,el.validity.badInput])]));
+}
+function configEdits(savedDraft){
+  const edits=new Set();
+  if(savedDraft)for(const [el,value] of configDraft())if(value!==savedDraft.get(el))edits.add(el);
+  return edits;
+}
+async function configGet(url){
+  const r=await fetch(url);
+  if(!r.ok)throw new Error();
+  const data=await r.json();
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error();
+  return data;
+}
+async function load(savedDraft){
+  if(CFG_LOADING||(CFG_SAVING&&savedDraft===undefined))return;
+  CFG_LOADING=true;
+  CFG_LOADED=false;
+  updateConfigActions();
+  const loading=document.getElementById('configLoading'),error=document.getElementById('configLoadError'),retry=document.getElementById('configRetry');
+  loading.hidden=false;
+  error.hidden=retry.hidden=true;
+  try{
+    if(!CFG_BOOTED){
+      const s=await configGet('/api/status');
+      if(s.setupComplete===false){location.href='/setup';return;}
+      applyThemeLang(s);
+      CFG_BOOTED=true;
+    }
+    const [c,meta]=await Promise.all([configGet('/api/config'),configGet('/api/knx/meta')]);
+    const edits=configEdits(savedDraft);
+    populateConfig(c,meta,edits);
+    if(savedDraft===undefined)saveMessage.textContent='';
+    CFG_LOADED=true;
+    return edits.size>0;
+  }catch(e){
+    error.hidden=retry.hidden=false;
+    return configEdits(savedDraft).size>0;
+  }finally{
+    CFG_LOADING=false;
+    loading.hidden=true;
+    updateConfigActions();
+  }
+}
+function populateConfig(c,meta,edits){
   const f=document.getElementById('f');
-  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  for(const[k,v] of Object.entries(c)){if(k==='knxCh')continue;const el=f.elements.namedItem(k);if(!el||edits.has(el))continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v;}
+  if(probeTarget&&probeFields.some((field,i)=>field.value!==probeTarget[i]))clearProbe();
+  savedKnxPa=c.knxPa??savedKnxPa;
   document.querySelectorAll('.has-code').forEach(e=>e.classList.toggle('hide',!!c.ownPassOnly));
   document.querySelectorAll('.own-only').forEach(e=>e.classList.toggle('hide',!c.ownPassOnly));
-  renderDisplayWeek(c.displayWeek||[]);
+  if(![...edits].some(el=>displayWeek.contains(el)))renderDisplayWeek(c.displayWeek||[]);
   fetch('/api/status').then(r=>r.json()).then(j=>{document.getElementById('bleLedBox').hidden=!j.hasBleLed;}).catch(()=>{});
-  renderKnx(meta.points||[], c.knxCh||[]); CFG_LOADED=true; syncFeat(); refresh(); route(); loadTls(); batBox();
+  if(![...edits].some(el=>el.dataset.knx))renderKnx(meta.points||[], c.knxCh||[]);
+  syncFeat(); refresh(); route(); loadTls(); batBox();
 }
 async function batBox(){
   const box=document.getElementById('batBox');if(!box||!document.getElementById('akku').classList.contains('show'))return;
@@ -620,20 +705,40 @@ async function tlsSelf(){
   const r=await fetch('/api/tls/self',{method:'POST'}).catch(()=>null);
   if(r&&r.ok){tlsMsg(uiText('Wird erzeugt, HTTPS startet neu…',"Generating certificate. Restarting HTTPS…"),true);setTimeout(()=>location.reload(),5000);}else tlsMsg(uiText('Fehler',"Error"),false);
 }
-async function save(){const f=document.getElementById('f');const body={};
+async function save(){if(!CFG_LOADED||CFG_SAVING)return false;
+const f=document.getElementById('f');const body={};
+const m=saveMessage;
+clearTimeout(saveMessageTimer);
+m.textContent='';
+if(!knxCheckPa()){
+  m.textContent=uiText('Ungültige physische KNX-Sendeadresse','Invalid physical KNX source address');
+  m.style.color='var(--fault)';
+  return false;
+}
 if(scheduleToggle.checked){
   for(const row of document.querySelectorAll('#displayDays tr')){
     const [day,start,end]=row.querySelectorAll('input');
-    if(day.checked&&(!start.reportValidity()||!end.reportValidity()))return;
+    if(day.checked&&(!start.reportValidity()||!end.reportValidity()))return false;
   }
 }
 [...f.elements].forEach(el=>{if(!el.name||el.dataset.knx)return;if(el.type==='checkbox')body[el.name]=el.checked;else if(el.type==='number')body[el.name]=Number(el.value);else body[el.name]=el.value;});
 body.knxCh=collectKnx();
 body.displayWeek=collectDisplayWeek();
-const m=document.getElementById('saved');
-let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
-m.textContent=ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");m.style.color=ok?'var(--acc)':'var(--fault)';
-if(ok){setTimeout(()=>m.textContent='',2500);load();}}
+const savedDraft=configDraft();
+CFG_SAVING=true;
+updateConfigActions();
+try{
+  let ok=false;try{const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});ok=r.ok;}catch(e){}
+  const newer=ok&&await load(savedDraft);
+  m.textContent=newer?uiText('Neuere Änderungen sind nicht gespeichert','Newer changes are not saved'):
+    ok?uiText('Gespeichert',"Saved"):uiText('Speichern fehlgeschlagen',"Could not save settings");
+  m.style.color=ok&&!newer?'var(--acc)':'var(--fault)';
+  if(ok&&!newer)saveMessageTimer=setTimeout(()=>m.textContent='',2500);
+  return ok;
+}finally{
+  CFG_SAVING=false;
+  updateConfigActions();
+}}
 async function poll(){await fetch('/api/poll',{method:'POST'});refresh();}
 async function newCode(){
   if(!confirm(uiText('Neuen Zugangscode erzeugen? Der alte Code gilt dann nicht mehr. Der neue steht auf dem Display.',"Generate a new access code? The old code will stop working. Read the new code from the display.")))return;
@@ -642,28 +747,58 @@ async function newCode(){
   if(r&&r.ok)location.reload();
 }
 async function applyCtrl(){
-  await save();
+  if(!await save())return;
   const start=await(await fetch('/api/control/apply',{method:'POST'})).json();
   let r=start;
   for(let i=0;i<40&&(r.pending||!r.done);i++){await new Promise(x=>setTimeout(x,250));r=await(await fetch('/api/control/result')).json();}
   alert(r.ok?uiText('An HIT geschrieben',"Written to the HIT"):(uiText('Fehler: ',"Error: ")+(r.error||uiText('Zeitüberschreitung','Timeout'))));
 }
+const probeForm=document.getElementById('f');
+const probeFields=['tasmotaHost','tasmotaPort','tasmotaUser','tasmotaPass'].map(name=>probeForm.elements.namedItem(name));
+const probeBtn=document.getElementById('probeTasBtn'),probeBox=document.getElementById('probeBox');
+const probeSum=document.getElementById('probeSum'),probeRaw=document.getElementById('probeRaw');
+let probeTarget=null;
+function clearProbe(){
+  probeTarget=null;
+  probeBox.style.display='none';
+  probeSum.textContent=probeRaw.textContent='';
+}
+probeFields.forEach(field=>field.addEventListener('input',clearProbe));
 async function probeTas(){
-  const f=document.getElementById('f');
-  const body={tasmotaHost:f.tasmotaHost.value,tasmotaPort:Number(f.tasmotaPort.value),
-    tasmotaUser:f.tasmotaUser.value,tasmotaPass:f.tasmotaPass.value};
-  document.getElementById('probeBox').style.display='block';
-  document.getElementById('probeSum').textContent=uiText('lese…',"Reading…");
-  document.getElementById('probeSum').style.color='var(--dim)';
-  document.getElementById('probeRaw').textContent='';
-  const start=await(await fetch('/api/tasmota/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
-  if(!start.pending&&!start.ok){document.getElementById('probeSum').textContent=start.summary||uiText('Fehler',"Error");document.getElementById('probeSum').style.color='var(--fault)';return;}
-  let r=start;
-  for(let i=0;i<40&&r.pending;i++){await new Promise(x=>setTimeout(x,250));r=await(await fetch('/api/tasmota/probe/result')).json();}
-  document.getElementById('probeSum').textContent=r.summary||(r.ok?'OK':uiText('Fehler',"Error"));
-  document.getElementById('probeSum').style.color=r.ok?'var(--acc)':'var(--fault)';
-  document.getElementById('probeRaw').textContent=r.raw||'';
-  if(r.ok){f.tasmotaEnabled.checked=true;refresh();}
+  if(probeBtn.disabled)return;
+  const target=probeFields.map(field=>field.value);
+  const [tasmotaHost,port,tasmotaUser,tasmotaPass]=target;
+  const body={tasmotaHost,tasmotaPort:Number(port),tasmotaUser,tasmotaPass};
+  probeTarget=target;
+  probeBtn.disabled=true;
+  probeBox.style.display='block';
+  probeSum.textContent=uiText('lese…',"Reading…");
+  probeSum.style.color='var(--dim)';
+  probeRaw.textContent='';
+  let r={};
+  try{
+    const start=await fetch('/api/tasmota/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(start.status===409){
+      r.summary=uiText('Eine Tasmota-Abfrage läuft bereits.',"A Tasmota probe is already running.");
+    }else if(start.ok){
+      r=await start.json();
+      if(r.ok){
+        for(let i=0;i<40&&r.pending;i++){
+          await new Promise(x=>setTimeout(x,250));
+          const poll=await fetch('/api/tasmota/probe/result');
+          if(!poll.ok)throw new Error();
+          r=await poll.json();
+        }
+      }
+    }
+  }catch(e){r={};}
+  finally{probeBtn.disabled=false;}
+  if(probeTarget!==target)return;
+  const ok=r.ok&&!r.pending;
+  probeSum.textContent=r.summary||(ok?'OK':uiText('Fehler',"Error"));
+  probeSum.style.color=ok?'var(--acc)':'var(--fault)';
+  probeRaw.textContent=r.raw||'';
+  if(ok){probeForm.tasmotaEnabled.checked=true;refresh();}
 }
 async function refresh(){const s=await(await fetch('/api/status')).json(),previousLang=LANG;
 applyThemeLang(s);
@@ -674,6 +809,5 @@ if(CFG_LOADED)syncFeat();
 const chip=(st,l)=>`<span class="chip ${st}"><span class="dot"></span>${l}</span>`;
 document.getElementById('chips').innerHTML=chip(s.hitOk?'on':'off','HIT')+((s.features||{}).sunspec===false?'':chip(s.sunspecClient?'on':'idle','Consolinno'))+
   chip((s.ethOk||s.wifiOk)?'on':'off',s.ipShown||'-')+(s.demoMode?'<span class="tag" style="margin:0;vertical-align:0">Demo</span>':'');}
-async function boot(){const s=await(await fetch('/api/status')).json();if(s.setupComplete===false)location.href='/setup';else{applyThemeLang(s);load();}}
-boot();setInterval(()=>{if(document.hidden)return;refresh();},5000);
+load();setInterval(()=>{if(document.hidden)return;refresh();},5000);
 </script></body></html>

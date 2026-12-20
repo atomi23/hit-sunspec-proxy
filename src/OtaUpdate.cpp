@@ -8,8 +8,10 @@
 #include "WebAssets.h"
 
 namespace {
+portMUX_TYPE otaMux = portMUX_INITIALIZER_UNLOCKED;
 bool busy = false;
 bool rebootPending = false;
+bool restarting = false;
 bool uploadOk = false;
 bool factoryPending = false;
 uint32_t rebootAt = 0;
@@ -18,16 +20,47 @@ size_t written = 0;
 // Request, der gerade flasht. Andere Uploads (auch nicht angemeldete Folge-Stücke) dürfen nicht hineinschreiben.
 AsyncWebServerRequest *owner = nullptr;
 
+bool claimUpload() {
+  portENTER_CRITICAL(&otaMux);
+  const bool claimed = !busy && !restarting;
+  if (claimed) busy = true;
+  portEXIT_CRITICAL(&otaMux);
+  return claimed;
+}
+
+void releaseUpload() {
+  owner = nullptr;
+  portENTER_CRITICAL(&otaMux);
+  busy = false;
+  portEXIT_CRITICAL(&otaMux);
+}
+
+bool scheduleReboot(const char *status, bool manual = false) {
+  const uint32_t deadline = millis() + 1000;
+  portENTER_CRITICAL(&otaMux);
+  const bool accepted = !restarting && (!manual || !busy);
+  if (accepted) {
+    strlcpy(gLive.status, status, sizeof(gLive.status));
+    rebootAt = deadline;
+    rebootPending = true;
+  }
+  portEXIT_CRITICAL(&otaMux);
+  return accepted;
+}
+
 } // namespace
 
 namespace OtaUpdate {
 
-bool inProgress() { return busy; }
+bool inProgress() {
+  portENTER_CRITICAL(&otaMux);
+  const bool active = busy;
+  portEXIT_CRITICAL(&otaMux);
+  return active;
+}
 
 void restartSoon() {
-  strlcpy(gLive.status, "Neustart", sizeof(gLive.status));
-  rebootAt = millis() + 1000;
-  rebootPending = true;
+  scheduleReboot("Neustart");
 }
 const char *lastError() { return errBuf; }
 
@@ -39,8 +72,13 @@ void registerRoutes(AsyncWebServer &server, bool (*requireAuth)(AsyncWebServerRe
 
   server.on("/api/restart", HTTP_POST, [requireAuth](AsyncWebServerRequest *req) {
     if (!requireAuth(req)) return;
+    if (!scheduleReboot("Neustart", true)) {
+      req->send(409, "application/json", ConfigStore::uiText(
+          "{\"ok\":false,\"error\":\"Während eines Firmware-Updates ist kein Neustart möglich.\"}",
+          "{\"ok\":false,\"error\":\"Cannot restart during a firmware update.\"}"));
+      return;
+    }
     req->send(200, "application/json", "{\"ok\":true}");
-    restartSoon();
   });
 
   server.on("/api/factory-reset", HTTP_POST, [requireAuth](AsyncWebServerRequest *req) {
@@ -50,7 +88,9 @@ void registerRoutes(AsyncWebServer &server, bool (*requireAuth)(AsyncWebServerRe
       req->send(400, "application/json", "{\"ok\":false,\"error\":\"confirm\"}");
       return;
     }
+    portENTER_CRITICAL(&otaMux);
     factoryPending = true;
+    portEXIT_CRITICAL(&otaMux);
     req->send(200, "application/json", "{\"ok\":true}");
   });
 
@@ -64,37 +104,34 @@ void registerRoutes(AsyncWebServer &server, bool (*requireAuth)(AsyncWebServerRe
               "{\"ok\":false,\"error\":\"Another update is running or you are not signed in.\"}"));
           return;
         }
-        owner = nullptr;
-        busy = false;
         if (!uploadOk || Update.hasError() || errBuf[0]) {
           String e = errBuf[0] ? String(errBuf) : String(Update.errorString());
           if (!e.length()) e = ConfigStore::uiText("Update fehlgeschlagen", "Update failed");
           // JSON escape grob
           e.replace("\"", "'");
+          if (Update.isRunning()) Update.abort();
+          releaseUpload();
           req->send(500, "application/json", String("{\"ok\":false,\"error\":\"") + e + "\"}");
           return;
         }
-        strlcpy(gLive.status, "OTA OK reboot", sizeof(gLive.status));
         req->send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
-        rebootAt = millis() + 1000;
-        rebootPending = true;
+        scheduleReboot("OTA OK reboot");
+        releaseUpload();
       },
       [requireAuth](AsyncWebServerRequest *req, String filename, size_t index, uint8_t *data, size_t len, bool final) {
         if (index == 0) {
           if (!requireAuth(req)) return;
-          if (busy && owner && owner != req) return; // anderer Upload läuft schon
+          if (owner != req && !claimUpload()) return;
           owner = req;
           // Verbindung weg, bevor das Bild fertig ist: Flash-Vorgang verwerfen und freigeben
           req->onDisconnect([req]() {
             if (owner != req) return;
-            owner = nullptr;
             if (Update.isRunning()) Update.abort();
-            busy = false;
+            releaseUpload();
           });
           errBuf[0] = '\0';
           uploadOk = false;
           written = 0;
-          busy = true;
           strlcpy(gLive.status, "OTA flash…", sizeof(gLive.status));
 
           // Abgebrochener Upload (VPN/Timeout) lässt Update sonst mit „No Error“ hängen
@@ -107,32 +144,24 @@ void registerRoutes(AsyncWebServer &server, bool (*requireAuth)(AsyncWebServerRe
                 "OTA-Slot belegt — Gerät neu starten und erneut versuchen",
                 "OTA slot busy — restart the device and try again");
             snprintf(errBuf, sizeof(errBuf), "begin: %s", why);
-            busy = false;
             return;
           }
           Serial.printf("OTA begin %s freeSketch=%u\n", filename.c_str(), (unsigned)ESP.getFreeSketchSpace());
         }
 
-        if (req != owner || errBuf[0] || !busy) return;
+        if (req != owner || errBuf[0]) return;
 
         if (len) {
           if (Update.write(data, len) != len) {
             snprintf(errBuf, sizeof(errBuf), "write@%u: %s", (unsigned)written, Update.errorString());
-            busy = false;
             return;
           }
           written += len;
         }
 
         if (final) {
-          if (errBuf[0]) {
-            Update.abort();
-            busy = false;
-            return;
-          }
           if (!Update.end(true)) {
             snprintf(errBuf, sizeof(errBuf), "end: %s", Update.errorString());
-            busy = false;
             uploadOk = false;
             return;
           }
@@ -145,15 +174,21 @@ void registerRoutes(AsyncWebServer &server, bool (*requireAuth)(AsyncWebServerRe
 }
 
 void loop() {
-  if (factoryPending) {
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&otaMux);
+  const bool reset = !busy && !restarting && factoryPending;
+  const bool reboot = !busy && !restarting && rebootPending && int32_t(now - rebootAt) >= 0;
+  if (reset || reboot) restarting = true;
+  portEXIT_CRITICAL(&otaMux);
+  if (reset) {
     delay(500);
     Serial.println("Werksreset");
     ConfigStore::factoryReset();
     HttpsServer::forget();
     ESP.restart();
+    return;
   }
-  if (!rebootPending) return;
-  if (int32_t(millis() - rebootAt) < 0) return;
+  if (!reboot) return;
   Serial.println("OTA reboot now");
   ESP.restart();
 }

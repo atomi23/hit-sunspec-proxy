@@ -18,6 +18,7 @@ bool sockOk = false;
 bool multicastJoined = false;
 uint16_t displayGa = 0;
 uint16_t ownPa = 0xFFFE;
+bool ownPaValid = false;
 uint16_t ledGa[3] = {}; // schalten, Helligkeit, Farbe
 uint32_t nextJoin = 0;
 char displayRxIp[sizeof(gLive.ipShown)] = "";
@@ -42,10 +43,19 @@ bool parsePa(const char *s, uint16_t &out) {
     out = 0xFFFE;
     return true;
   }
-  int a = 15, b = 15, c = 254;
-  if (sscanf(s, "%d.%d.%d", &a, &b, &c) != 3) return false;
-  if (a < 0 || a > 15 || b < 0 || b > 15 || c < 0 || c > 255) return false;
-  out = uint16_t((a << 12) | (b << 8) | c);
+  uint16_t pa = 0;
+  for (const int max : {15, 15, 255}) {
+    if (*s < '0' || *s > '9') return false;
+    int part = 0;
+    do {
+      part = part * 10 + (*s++ - '0');
+      if (part > max) return false;
+    } while (*s >= '0' && *s <= '9');
+    pa = uint16_t((pa << (max == 255 ? 8 : 4)) | part);
+    if (max != 255 && *s++ != '.') return false;
+  }
+  if (*s) return false;
+  out = pa;
   return true;
 }
 
@@ -286,7 +296,7 @@ void readDisplaySwitch(uint32_t now) {
 }
 
 void publish() {
-  if (!local.knxEnabled) {
+  if (!local.knxEnabled || !ownPaValid) {
     gLive.knxOk = false;
     return;
   }
@@ -330,6 +340,12 @@ void publish() {
 
 namespace KnxIp {
 
+bool sourceAddressUpdateAllowed(const char *s, size_t len, const char *stored, bool enabled) {
+  if (!s || len >= sizeof(AppConfig::knxPa) || strlen(s) != len) return false;
+  uint16_t pa;
+  return (!enabled && strcmp(s, stored) == 0) || parsePa(s, pa);
+}
+
 void begin(const AppConfig &cfg) {
   started = true;
   applyConfig(cfg);
@@ -341,7 +357,7 @@ void applyConfig(const AppConfig &cfg) {
   multicastJoined = false;
   local = cfg;
   ownPa = 0xFFFE;
-  parsePa(cfg.knxPa, ownPa);
+  ownPaValid = parsePa(cfg.knxPa, ownPa);
   uint16_t ga = 0;
   if (HAS_DISPLAY && cfg.knxEnabled && cfg.knxCh[KNX_DISPLAY_SWITCH].ena)
     parseGa(cfg.knxCh[KNX_DISPLAY_SWITCH].ga, ga);

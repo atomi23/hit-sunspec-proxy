@@ -2,11 +2,65 @@
 
 **Deutsch** · [English](./changelog.en.md) · [Zur Übersicht](../README.md)
 
-## Neu in v0.7.3
+## Neu in v0.7.10
+
+### Fehlerbehebungen
 - **Weboberfläche bleibt erreichbar:** Hing der Webserver oder der HTTPS-Proxy, lief SunSpec weiter, die Seiten waren aber nicht mehr zu öffnen, bis man das Gerät vom Strom nahm. Ein Selbsttest fragt jetzt alle 30 s Port 80 über 127.0.0.1 ab und startet das Gerät nach rund 2 Minuten ohne Antwort neu. Hängt nur Port 443, leitet Port 80 sofort nicht mehr auf HTTPS um; nach 10 Minuten startet das Gerät ebenfalls neu. Jeder Neustart durch den Selbsttest steht mit Grund im Systemprotokoll.
 
 <details>
-<summary><b>Ältere Versionen</b> (v0.7.2 bis v0.5.6)</summary>
+<summary><b>Ältere Versionen</b> (v0.7.9 bis v0.5.6)</summary>
+
+### v0.7.9
+
+#### Fehlerbehebungen
+- **Verlauf:** Die Achsen für Leistung (kW) und Energie (kWh) zeigen bei kleinen Schrittweiten genügend Nachkommastellen, damit benachbarte Werte unterscheidbar bleiben. ([#84](https://github.com/atomi23/hit-sunspec-proxy/pull/84))
+
+### v0.7.8
+
+#### Fehlerbehebungen
+- **Tasmota-Zähler:** Nach einem Zählerwechsel werden nur die Daten des neuen Zählers angezeigt. Fehlende Bezugs- und Einspeisewerte oder die Zählernummer werden nicht vom alten Zähler übernommen. ([#80](https://github.com/atomi23/hit-sunspec-proxy/pull/80))
+- **Verlauf:** Das Energiediagramm lädt unabhängig von der 24-Stunden-Anfrage, auch wenn diese fehlschlägt. ([#81](https://github.com/atomi23/hit-sunspec-proxy/pull/81))
+- **Live-Ansicht:** Vor der ersten Antwort steht „Noch keine Antwort vom HIT“ statt einer irreführenden Altersangabe von 0 s. ([#82](https://github.com/atomi23/hit-sunspec-proxy/pull/82))
+
+### v0.7.7
+
+#### Fehlerbehebungen
+- **Einstellungen:** Änderungen während eines laufenden Speichervorgangs bleiben im Formular und werden als ungespeichert angezeigt. ([#77](https://github.com/atomi23/hit-sunspec-proxy/pull/77))
+- **Experten-Setup:** Das Ergebnis eines laufenden Hoymiles-Zugriffstests überschreibt keine Änderungen an der Plant-ID mehr. Beim Abschluss wird die bearbeitete ID übernommen. ([#78](https://github.com/atomi23/hit-sunspec-proxy/pull/78))
+
+### v0.7.6
+
+#### Fehlerbehebungen
+- **MQTT:** Nach einem Verbindungsabbruch werden die Akkuwerte auch dann erneut gesendet, wenn sie sich nicht geändert haben. Schlägt die Veröffentlichung fehl, wird sie beim nächsten Sendeversuch wiederholt. ([#74](https://github.com/atomi23/hit-sunspec-proxy/pull/74))
+- **Verlauf:** Die aktive Verlaufsansicht aktualisiert sich jede Minute automatisch, solange die Seite sichtbar ist. ([#75](https://github.com/atomi23/hit-sunspec-proxy/pull/75))
+
+### v0.7.5
+
+#### Fehlerbehebungen
+- **Einstellungen:** Speichern ist erst möglich, wenn die Konfiguration geladen ist. So können leere Formularfelder keine vorhandenen Einstellungen überschreiben. ([#72](https://github.com/atomi23/hit-sunspec-proxy/pull/72))
+- **Diagnosewerkzeuge:** `sunspec_check --compare` ignoriert Live-Messwerte von SunSpec-Modell 203, vergleicht aber weiterhin Skalierungsfaktoren und den Sensornamen. ([#71](https://github.com/atomi23/hit-sunspec-proxy/pull/71))
+
+### v0.7.4
+
+#### Fehlerbehebungen
+- **Tasmota:** Läuft bereits ein Verbindungstest, erscheint ein Hinweis statt des Ergebnisses eines früheren Tests. ([#66](https://github.com/atomi23/hit-sunspec-proxy/pull/66))
+- **Protokolle:** Verspätete Antworten blenden gelöschte Einträge im System- und §14a-Protokoll nicht wieder ein. ([#68](https://github.com/atomi23/hit-sunspec-proxy/pull/68))
+- **Firmware-Update:** Ein manueller Neustart kann einen laufenden OTA-Upload nicht mehr unterbrechen. ([#69](https://github.com/atomi23/hit-sunspec-proxy/pull/69))
+
+#### Verbesserungen
+- **Übersicht:** Statusabfragen überlappen sich nicht mehr. Eine langsame Antwort kann dadurch keine neueren Werte überschreiben. ([#67](https://github.com/atomi23/hit-sunspec-proxy/pull/67))
+
+### v0.7.3
+
+#### Fehlerbehebungen
+- **Tasmota:** Mehrphasige Leistungs- und Energiezähler sowie Standard-Einspeisezähler werden korrekt ausgewertet. Ein fehlgeschlagener Verbindungstest verwirft keine gültigen Zählerdaten. ([#64](https://github.com/atomi23/hit-sunspec-proxy/pull/64), [#57](https://github.com/atomi23/hit-sunspec-proxy/pull/57))
+- **SunSpec, KNX und Demo:** Ein Wirkleistungslimit von 0 % bleibt beim Neuaufbau von SunSpec-Modell 123 erhalten. Die physikalische KNX-Sendeadresse wird beim Speichern und Wiederherstellen geprüft. Im Demo-Modus stimmen die Vorzeichen von Netzbezug und Einspeisung. ([#56](https://github.com/atomi23/hit-sunspec-proxy/pull/56), [#60](https://github.com/atomi23/hit-sunspec-proxy/pull/60), [#54](https://github.com/atomi23/hit-sunspec-proxy/pull/54))
+- **HIT und Cloud:** Nach einem fehlgeschlagenen Speichern startet der Assistent keinen HIT-Verbindungstest und die Einstellungen schreiben nichts an den Wechselrichter. Ein HIT-Test mit Zeitüberschreitung zeigt keinen alten Erfolg an. Hoymiles und Dyness werden getrennt getestet; sobald die Akku-Cloud wieder Daten liefert, wird die Wartezeit für weitere Fehler zurückgesetzt. ([#53](https://github.com/atomi23/hit-sunspec-proxy/pull/53), [#45](https://github.com/atomi23/hit-sunspec-proxy/pull/45), [#63](https://github.com/atomi23/hit-sunspec-proxy/pull/63), [#62](https://github.com/atomi23/hit-sunspec-proxy/pull/62), [#61](https://github.com/atomi23/hit-sunspec-proxy/pull/61))
+- **Weboberfläche:** Verspätete Antworten überschreiben weder den Live-Status noch die Energiebalken. Die Firmware-Seite verhindert parallele OTA-Uploads. ([#59](https://github.com/atomi23/hit-sunspec-proxy/pull/59), [#47](https://github.com/atomi23/hit-sunspec-proxy/pull/47), [#50](https://github.com/atomi23/hit-sunspec-proxy/pull/50))
+
+#### Verbesserungen
+- **Verlauf und Display:** Energiebalken bleiben auf kleinen Bildschirmen lesbar und zeigen beim Antippen den Wert. Die Display-Vorschau lädt jeweils nur ein Bild; ungenutzter Code für Akku-Details im Verlauf wurde entfernt. ([#48](https://github.com/atomi23/hit-sunspec-proxy/pull/48), [#51](https://github.com/atomi23/hit-sunspec-proxy/pull/51), [#52](https://github.com/atomi23/hit-sunspec-proxy/pull/52), [#44](https://github.com/atomi23/hit-sunspec-proxy/pull/44), [#46](https://github.com/atomi23/hit-sunspec-proxy/pull/46))
+- **Diagnosewerkzeuge:** `modbus_watch` hält das Zeitlimit ein; `sunspec_check --compare` meldet unterschiedliche Modelllängen und fehlende Register. ([#49](https://github.com/atomi23/hit-sunspec-proxy/pull/49), [#55](https://github.com/atomi23/hit-sunspec-proxy/pull/55), [#58](https://github.com/atomi23/hit-sunspec-proxy/pull/58))
 
 ### v0.7.2
 - **Wirkleistungsbegrenzung (APC):** Wird eine aktive Begrenzung wieder ausgeschaltet, schreibt das Gateway das jetzt auch an den Wechselrichter (Register 279/280). Bisher blieb der Wechselrichter begrenzt. Das gilt auch nach einem Neustart und für eine über SunSpec gesetzte Begrenzung.

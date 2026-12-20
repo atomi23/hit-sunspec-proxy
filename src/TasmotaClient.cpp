@@ -65,7 +65,22 @@ String buildUrl(const Endpoint &ep) {
   return url;
 }
 
-bool parseEnergy(JsonVariantConst root) {
+double sumPhases(JsonArrayConst phases) {
+  double sum = 0;
+  for (JsonVariantConst phase : phases) sum += phase.as<double>();
+  return sum;
+}
+
+struct Snapshot {
+  int32_t powerW = 0;
+  double totalKwh = 0;
+  double exportKwh = 0;
+  char meterId[sizeof(LiveData::tasmotaMeterId)] = "";
+  char sensorKey[sizeof(LiveData::tasmotaSensorKey)] = "";
+};
+
+// Jede Antwort ist ein vollständiger Stand: fehlende Felder gelten als nicht vorhanden
+bool parseEnergy(JsonVariantConst root, Snapshot &snap) {
   JsonVariantConst energy;
   const char *keyFound = nullptr;
 
@@ -89,28 +104,37 @@ bool parseEnergy(JsonVariantConst root) {
   }
   if (energy.isNull()) return false;
 
-  strlcpy(gLive.tasmotaSensorKey, keyFound ? keyFound : "", sizeof(gLive.tasmotaSensorKey));
+  strlcpy(snap.sensorKey, keyFound ? keyFound : "", sizeof(snap.sensorKey));
 
-  if (!energy["Power"].isNull()) gLive.tasmotaPowerW = energy["Power"].as<int32_t>();
-  else if (!energy["Power_cur"].isNull()) gLive.tasmotaPowerW = energy["Power_cur"].as<int32_t>();
+  if (!energy["PowerTotal"].isNull()) {
+    snap.powerW = energy["PowerTotal"].as<int32_t>();
+  } else if (auto phases = energy["Power"].as<JsonArrayConst>()) {
+    const double watts = sumPhases(phases);
+    snap.powerW = watts >= INT32_MIN && watts <= INT32_MAX ? static_cast<int32_t>(watts) : 0;
+  } else if (!energy["Power"].isNull()) snap.powerW = energy["Power"].as<int32_t>();
+  else if (!energy["Power_cur"].isNull()) snap.powerW = energy["Power_cur"].as<int32_t>();
 
-  if (!energy["Total"].isNull()) gLive.tasmotaTotalKwh = energy["Total"].as<double>();
-  else if (!energy["E_in"].isNull()) gLive.tasmotaTotalKwh = energy["E_in"].as<double>();
-  if (!energy["TotalStart"].isNull() && gLive.tasmotaTotalKwh <= 0) {
-    gLive.tasmotaTotalKwh = energy["TotalStart"].as<double>();
+  if (auto phases = energy["Total"].as<JsonArrayConst>()) snap.totalKwh = sumPhases(phases);
+  else if (!energy["Total"].isNull()) snap.totalKwh = energy["Total"].as<double>();
+  else if (!energy["E_in"].isNull()) snap.totalKwh = energy["E_in"].as<double>();
+  if (!energy["TotalStart"].isNull() && snap.totalKwh <= 0) {
+    snap.totalKwh = energy["TotalStart"].as<double>();
   }
 
-  if (!energy["Export"].isNull()) gLive.tasmotaExportKwh = energy["Export"].as<double>();
-  else if (!energy["TotalExport"].isNull()) gLive.tasmotaExportKwh = energy["TotalExport"].as<double>();
-  else if (!energy["E_out"].isNull()) gLive.tasmotaExportKwh = energy["E_out"].as<double>();
-  else if (!energy["Heute_Einsp"].isNull()) gLive.tasmotaExportKwh = energy["Heute_Einsp"].as<double>();
+  if (!energy["Export"].isNull()) snap.exportKwh = energy["Export"].as<double>();
+  else if (!energy["TotalExport"].isNull()) snap.exportKwh = energy["TotalExport"].as<double>();
+  else if (!energy["E_out"].isNull()) snap.exportKwh = energy["E_out"].as<double>();
+  else if (!energy["Heute_Einsp"].isNull()) snap.exportKwh = energy["Heute_Einsp"].as<double>();
+  else if (!energy["ExportActiveTotal"].isNull()) snap.exportKwh = energy["ExportActiveTotal"].as<double>();
+  else if (auto phases = energy["ExportActive"].as<JsonArrayConst>()) snap.exportKwh = sumPhases(phases);
+  else if (!energy["ExportActive"].isNull()) snap.exportKwh = energy["ExportActive"].as<double>();
 
   // Meter_Number kommt je nach Skript als Text oder als Zahl; as<const char*>() wäre bei Zahl nullptr
   JsonVariantConst meter = energy["Meter_Number"];
   if (meter.is<const char *>()) {
-    strlcpy(gLive.tasmotaMeterId, meter.as<const char *>(), sizeof(gLive.tasmotaMeterId));
+    strlcpy(snap.meterId, meter.as<const char *>(), sizeof(snap.meterId));
   } else if (meter.is<double>()) {
-    snprintf(gLive.tasmotaMeterId, sizeof(gLive.tasmotaMeterId), "%.0f", meter.as<double>());
+    snprintf(snap.meterId, sizeof(snap.meterId), "%.0f", meter.as<double>());
   }
 
   return true;
@@ -157,10 +181,21 @@ void startJob(const Endpoint &ep, bool probe) {
   xTaskNotifyGive(worker);
 }
 
-bool publishReply() {
-  gLive.tasmotaOk = status == Reply::Parsed && parseEnergy(reply.as<JsonVariantConst>());
-  if (gLive.tasmotaOk) gLive.lastTasmotaMs = millis();
-  return gLive.tasmotaOk;
+bool publishReply(bool invalidateOnFail = true) {
+  Snapshot snap;
+  const bool ok = status == Reply::Parsed && parseEnergy(reply.as<JsonVariantConst>(), snap);
+  if (ok) {
+    gLive.tasmotaPowerW = snap.powerW;
+    gLive.tasmotaTotalKwh = snap.totalKwh;
+    gLive.tasmotaExportKwh = snap.exportKwh;
+    strlcpy(gLive.tasmotaMeterId, snap.meterId, sizeof(gLive.tasmotaMeterId));
+    strlcpy(gLive.tasmotaSensorKey, snap.sensorKey, sizeof(gLive.tasmotaSensorKey));
+    gLive.tasmotaOk = true;
+    gLive.lastTasmotaMs = millis();
+  } else if (invalidateOnFail) {
+    gLive.tasmotaOk = false;
+  }
+  return ok;
 }
 
 void finishJob() {
@@ -199,7 +234,7 @@ bool takeProbeResult(String &rawOut, String &summaryOut, bool &ok) {
   if (state.load(std::memory_order_acquire) != State::Done || !jobIsProbe) return false;
   rawOut = std::move(raw);
   const bool english = probeEnglish;
-  ok = publishReply();
+  ok = publishReply(false);
   if (status == Reply::HttpError) {
     summaryOut = english ? "HTTP request failed. Check the IP address, network and password."
                          : "HTTP fehlgeschlagen — IP/Netz/Passwort prüfen";

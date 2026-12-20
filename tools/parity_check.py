@@ -153,7 +153,7 @@ def build_map(L, invert=False, wmaxlim=10000, wmaxena=False):
     r[173], r[179] = SF(-1), SF(-3)
     r[182], r[183], r[184], r[185], r[186] = 122, 44, 7, 7, 1
     r[228], r[229], r[232] = 123, 24, 1
-    r[233], r[237] = wmaxlim or 10000, 1 if wmaxena else 0
+    r[233], r[237] = wmaxlim, 1 if wmaxena else 0
     r[251], r[252], r[253] = SF(-2), SF(-3), SF(-2)
     r[254], r[255], r[256], r[257], r[262] = 160, 88, SF(-1), SF(-1), 4
 
