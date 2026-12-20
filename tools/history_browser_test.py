@@ -161,13 +161,10 @@ def test_history(page, history_html, screenshot):
     print("PASS: a delayed automatic day refresh cannot overwrite Months.")
 
 
-def open_energy_chart(page, history_html):
-    rows = [dict(k=f"2026-10-{day:02d}", pv=round(16.5 + 8 * cos(day * 0.8), 1),
-                 house=round(10 + 3 * cos(day * 1.1), 1), imp=3.7, exp=5.6,
-                 chg=5.1, dis=4.9) for day in range(1, 32)]
+def open_charts(page, history_html, lang, power, rows):
     data = {
-        "/api/status": dict(uiLang="en", uiTheme="mint"),
-        "/api/history/day": dict(valid=False),
+        "/api/status": dict(uiLang=lang, uiTheme="mint"),
+        "/api/history/day": power,
         "/api/history/bars": dict(unit="day", bars=rows, since=20261001),
     }
 
@@ -185,8 +182,33 @@ def open_energy_chart(page, history_html):
     page.clock.install()
     page.route("http://127.0.0.1:8765/**", route_request)
     page.goto("http://127.0.0.1:8765/history")
-    expect(page.locator("#cb rect")).to_have_count(31 * 6)
+    expect(page.locator("#cb rect")).to_have_count(len(rows) * 6)
     page.clock.fast_forward(200)
+
+
+def test_axis_labels(page, history_html, lang, peak, energy, digits):
+    watts = [0, peak // 2, peak, peak // 4, 0]
+    power = dict(valid=True, end=1793448000, step=21600, pv=watts,
+                 grid=[0] * 5, house=watts, bat=[0] * 5)
+    rows = [dict(k="2026-10-01", pv=0, house=0, imp=energy, exp=0, chg=0, dis=0)]
+    open_charts(page, history_html, lang, power, rows)
+    power_ticks = page.locator('#c24 text[text-anchor="end"]').all_text_contents()
+    energy_ticks = page.locator('#cby text[text-anchor="end"]').all_text_contents()
+    print(f"{lang}: {power_ticks}, {energy_ticks} kWh")
+
+    def labels(limit, unit):
+        values = [f"{limit * i / 5:,.{digits}f}{unit}" for i in range(6)]
+        return [v.translate(str.maketrans(".,", ",.")) for v in values] if lang == "de" else values
+
+    assert power_ticks == labels(peak / 1000, " kW")
+    assert energy_ticks == labels(energy, "")
+
+
+def open_energy_chart(page, history_html):
+    rows = [dict(k=f"2026-10-{day:02d}", pv=round(16.5 + 8 * cos(day * 0.8), 1),
+                 house=round(10 + 3 * cos(day * 1.1), 1), imp=3.7, exp=5.6,
+                 chg=5.1, dis=4.9) for day in range(1, 32)]
+    open_charts(page, history_html, "en", dict(valid=False), rows)
     return f"31.10. · Produced {rows[-1]['pv']:.1f} kWh"
 
 
@@ -414,6 +436,11 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=which("google-chrome"), channel="chrome",
                                              ignore_default_args=["--hide-scrollbars"])
+        for lang in ("de", "en"):
+            for case in ((100, 0.1, 2), (1000, 1, 1), (10000, 10000, 0)):
+                chart = browser.new_page(viewport={"width": 1200, "height": 1000})
+                test_axis_labels(chart, args.history_html, lang, *case)
+                chart.close()
         recovery_page = browser.new_page(viewport={"width": 1200, "height": 1000})
         test_energy_after_day_failure(recovery_page, args.history_html, args.day_failure_screenshot)
         recovery_page.close()

@@ -173,6 +173,7 @@ const fit=(el,prefer)=>{
 };
 
 function niceStep(range){const raw=range/5,p=Math.pow(10,Math.floor(Math.log10(raw||1))),m=raw/p;return (m<1.5?1:m<3?2:m<7?5:10)*p;}
+const tickDigits=step=>Math.max(0,-Math.floor(Math.log10(step)));
 function legend(){
   $('leg').innerHTML=SER.map(([k,c])=>`<span class="chip ${hidden.has(k)?'off':'on'}" data-k="${k}"><i style="background:${c}"></i>${T(k)}</span>`).join('');
   $('leg').querySelectorAll('.chip').forEach(e=>e.onclick=()=>{const k=e.dataset.k;hidden.has(k)?hidden.delete(k):hidden.add(k);legend();draw24();});
@@ -184,10 +185,10 @@ function draw24(){
   const n=D24.pv.length;let lo=0,hi=0;
   SER.forEach(([k])=>{if(hidden.has(k))return;S(k).forEach(v=>{if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v);}});});
   if(hi-lo<100)hi=lo+100;
-  const step=niceStep(hi-lo);lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  const step=niceStep(hi-lo),digits=tickDigits(step/1000);lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
   const x=i=>X0+(X1-X0)*i/(n-1),y=v=>Y1-(Y1-Y0)*(v-lo)/(hi-lo);
   let g='';
-  for(let v=lo;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v/1000,Math.abs(step)<1000?1:0)} kW</text>`;}
+  for(let v=lo;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v/1000,digits)} kW</text>`;}
   g+=`<line class="zero" x1="${X0}" x2="${X1}" y1="${y(0)}" y2="${y(0)}"/>`;
   for(let i=0;i<n;i++){const ts=new Date((D24.end-(n-1-i)*D24.step)*1000);
     if(ts.getMinutes()<5&&ts.getHours()%3===0)g+=`<text x="${x(i)}" y="${Y1+20}" text-anchor="middle">${String(ts.getHours()).padStart(2,'0')}:00</text>`;}
@@ -268,7 +269,7 @@ function drawBars(){
   const fw=$('cbw').clientWidth||904,pitch=(vis.length+1)*4;
   if(!n){fitB(fw);svg.innerHTML=`<foreignObject width="100%" height="100%"><div class="none">${T('none')}</div></foreignObject>`;$('kpis').innerHTML='';return;}
   let hi=0;rows.forEach(r=>vis.forEach(([k])=>{if(r[k]!=null)hi=Math.max(hi,+r[k]);}));if(hi<=0)hi=1;
-  const step=niceStep(hi);hi=Math.ceil(hi/step)*step;
+  const step=niceStep(hi),digits=tickDigits(step);hi=Math.ceil(hi/step)*step;
   // Unter 4 px je Balken scrollt das Diagramm waagrecht, mit Platz für ein Datum unter jeder Gruppe;
   // die Gruppenbreite teilt die sichtbare Breite, damit an beiden Enden nur ganze Gruppen zu sehen sind.
   const labs=rows.map(r=>UNIT==='total'?r.k:label(r.k));
@@ -277,7 +278,7 @@ function drawBars(){
   ({w:WB,h:HB}=fitB(dense?n*ds:fw));
   const y0=20,y1=HB-36,x0=0,x1=WB-(dense?0:16),slot=(x1-x0)/n,bw=Math.min(22,slot/(vis.length+1));
   const y=v=>y1-(y1-y0)*v/hi;let g='',a='';
-  for(let v=0;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;a+=`<text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v,step<1?1:0)}</text>`;}
+  for(let v=0;v<=hi+1e-6;v+=step){g+=`<line class="ax" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;a+=`<text x="${X0-8}" y="${y(v)+4}" text-anchor="end">${num(v,digits)}</text>`;}
   const every=dense?1:Math.ceil(n/Math.max(1,Math.floor((x1-x0)/Math.max(70,lw))));
   rows.forEach((r,i)=>{const cx=x0+slot*i+slot/2;
     vis.forEach(([k,c,l],j)=>{if(r[k]==null)return;const v=+r[k],bx=cx+(j-vis.length/2)*bw;
